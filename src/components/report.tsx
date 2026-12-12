@@ -1,0 +1,103 @@
+import { HIGH_SAVINGS_USD, METERLINE_DISCOUNT } from "@/lib/catalog/assumptions";
+import type { ReportResult, WorkloadLine } from "@/lib/engine";
+import { formatPercent, formatUsd } from "@/lib/format";
+import { LineBreakdown } from "./line-breakdown";
+import { Method } from "./method";
+import { SavingsChart } from "./savings-chart";
+
+/** Below a cent a month there is nothing to show. */
+const MIN_SAVING = 0.01;
+
+interface ReportProps {
+  lines: WorkloadLine[];
+  result: ReportResult;
+}
+
+/** The whole results view. No state and no browser APIs, so the share page can render it on the server. */
+export function Report({ lines, result }: ReportProps) {
+  const { totals, outcome } = result;
+  const hasSavings = totals.monthlySavings >= MIN_SAVING;
+
+  return (
+    <div>
+      <Headline result={result} />
+
+      {hasSavings && (
+        <div className="mt-12">
+          <SavingsChart totals={totals} />
+        </div>
+      )}
+
+      {outcome === "high_savings" && <MeterlinePanel totals={totals} />}
+
+      <h3 className="font-narrow mt-16 text-3xl font-bold">
+        {hasSavings ? "What to change" : "What we checked"}
+      </h3>
+      <div className="mt-6 grid gap-4">
+        {result.lines.map((line, i) => (
+          <LineBreakdown key={line.lineId} input={lines[i]} result={line} position={i + 1} />
+        ))}
+      </div>
+
+      <Method />
+    </div>
+  );
+}
+
+function Headline({ result: { totals, outcome } }: { result: ReportResult }) {
+  if (outcome === "already_efficient") {
+    const nothing = totals.monthlySavings < MIN_SAVING;
+    return (
+      <div>
+        <h2 id="results" className="font-narrow max-w-3xl text-5xl leading-none font-bold text-balance sm:text-6xl">
+          There isn&apos;t much to trim here
+        </h2>
+        <p className="mt-5 max-w-prose text-lg">
+          You spend {formatUsd(totals.baselineMonthly)} a month.{" "}
+          {nothing
+            ? "We found no change that would lower it and still meet your quality bar."
+            : `The changes below would bring that to ${formatUsd(totals.selfServeMonthly)}, saving ${formatUsd(totals.annualSavings)} a year. That may not be worth the engineering time.`}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid items-end gap-x-12 gap-y-8 md:grid-cols-[1fr_auto]">
+      <h2 id="results" className="font-narrow font-bold">
+        <span className="block text-2xl">You could save</span>
+        <span className="block text-7xl leading-none sm:text-8xl">{formatUsd(totals.annualSavings)}</span>
+        <span className="mt-1 block text-2xl">a year</span>
+      </h2>
+      <dl className="flex gap-10">
+        <Figure label="You pay now" value={totals.baselineMonthly} />
+        <Figure label="You could pay" value={totals.selfServeMonthly} />
+      </dl>
+    </div>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <dt className="text-muted">{label}</dt>
+      <dd className="font-narrow mt-1 text-4xl font-bold">{formatUsd(value)}</dd>
+      <dd className="text-muted">a month</dd>
+    </div>
+  );
+}
+
+function MeterlinePanel({ totals }: { totals: ReportResult["totals"] }) {
+  return (
+    <aside aria-labelledby="meterline" className="mt-12 rounded-lg bg-tape p-6 text-[#17202a] sm:p-8">
+      <h3 id="meterline" className="font-narrow text-3xl font-bold text-balance">
+        Meterline can take another {formatUsd(totals.meterlineMonthly * 12)} a year off
+      </h3>
+      <p className="mt-3 max-w-prose text-lg">
+        You&apos;d save more than {formatUsd(HIGH_SAVINGS_USD)} a month on your own. Meterline sells committed API
+        capacity at {formatPercent(METERLINE_DISCOUNT)} off list price, which would bring your bill from{" "}
+        {formatUsd(totals.selfServeMonthly)} to {formatUsd(totals.withMeterlineMonthly)} a month.
+      </p>
+    </aside>
+  );
+}
