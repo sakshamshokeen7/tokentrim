@@ -8,7 +8,10 @@ Where a number is computed from a rule on the provider's page instead of read fr
 
 ## OpenAI
 
-- gpt-6.2-astra: input $8 / output $40 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-11
+- gpt-6.3-astra: input $8 / output $40 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
+- gpt-6.3-astra prompt caching: write $10 / read $0.4 per 1M tokens — https://developers.openai.com/api/docs/guides/prompt-caching — checked 2026-12-12
+- gpt-6.3-astra prompts over 272,000 tokens: input $16 / output $60 / cache read $0.8 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
+- gpt-6.2-astra (legacy, selectable as current model only): input $8 / output $40 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-11
 - gpt-6.2-astra prompt caching: write $10 / read $0.4 per 1M tokens — https://developers.openai.com/api/docs/guides/prompt-caching — checked 2026-12-11 (derived: cacheWrite = 1.25x input (caching guide rule for GPT-5.6+))
 - gpt-6.2-astra prompts over 272,000 tokens: input $16 / output $60 / cache read $0.8 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-11
 - gpt-6.2-sol: input $2 / output $10 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-11
@@ -55,6 +58,10 @@ Notes:
 
 - gemini-4-carbon: input $4 / output $20 per 1M tokens — https://aistudio.google.com/docs/pricing — checked 2026-12-11
 - gemini-4-carbon prompt caching: write $4 / read $0.2 per 1M tokens — https://aistudio.google.com/docs/caching — checked 2026-12-11 (derived: cacheWrite = input (implicit caching has no write or storage fee))
+- gemini-4-neon: input $3 / output $15 per 1M tokens — https://aistudio.google.com/docs/pricing — checked 2026-12-12
+- gemini-4-neon prompt caching: write $3 / read $0.15 per 1M tokens — https://aistudio.google.com/docs/caching — checked 2026-12-12
+- gemini-4-hydrogen: input $1.5 / output $7.5 per 1M tokens — https://aistudio.google.com/docs/pricing — checked 2026-12-12
+- gemini-4-hydrogen prompt caching: write $1.5 / read $0.075 per 1M tokens — https://aistudio.google.com/docs/caching — checked 2026-12-12
 - gemini-3.8-flash: input $0.75 / output $3.75 per 1M tokens — https://aistudio.google.com/docs/pricing — checked 2026-12-11
 - gemini-3.8-flash prompt caching: write $0.75 / read $0.075 per 1M tokens — https://aistudio.google.com/docs/caching — checked 2026-12-11 (derived: cacheWrite = input (implicit caching has no write or storage fee))
 - gemini-3.5-flash-lite: input $0.3 / output $2.5 per 1M tokens — https://aistudio.google.com/docs/pricing — checked 2026-12-11
@@ -67,6 +74,7 @@ Notes:
 - Implicit cache retention is best-effort and not given as a fixed TTL; we assume 1 hour (assumption). Writes cost the normal input price, so the TTL only affects the hit rate.
 - Batch is 50% off, and the Batch price table lists discounted context-caching prices, so we treat them as stacking.
 - gemini-3.8-flash prices double on 2027-01-01 ($1.50 in / $7.50 out / $0.15 cached), per the pricing page.
+- From 2027-01-12, cache writes on Gemini 4 models will cost 1.25x the input price, per the pricing page. Until then they cost the normal input price, which is what we use.
 
 ## Mistral
 

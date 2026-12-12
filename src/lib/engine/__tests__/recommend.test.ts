@@ -104,7 +104,7 @@ describe("long prompts", () => {
   const longJob = (avgInputTokens: number) =>
     line({
       provider: "openai",
-      modelId: "gpt-6.2-astra",
+      modelId: "gpt-6.3-astra",
       taskType: "summarisation",
       qualityNeed: "cheapest_that_works",
       requestsPerMonth: 1_000,

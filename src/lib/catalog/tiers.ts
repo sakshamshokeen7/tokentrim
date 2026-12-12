@@ -12,7 +12,7 @@ export const BENCHMARK_SOURCES = {
   aaIndex: {
     name: "Artificial Analysis Intelligence Index",
     url: "https://artificialanalysis.ai/leaderboards/models",
-    checked: "2026-12-11",
+    checked: "2026-12-11; GPT-6.3 Astra, Gemini 4 Neon and Gemini 4 Hydrogen on 2026-12-12",
   },
   arenaText: {
     name: "LMArena Text leaderboard (score)",
@@ -38,11 +38,14 @@ export interface BenchmarkEntry {
 
 export const BENCHMARKS: Record<string, BenchmarkEntry> = {
   "claude-fable-5-2": { listedAs: "Claude Fable 5.2 (Max)", aaIndex: 65, arenaText: 1502, arenaWebdev: 1815 },
+  "gpt-6.3-astra": { listedAs: "GPT-6.3 Astra (Max)", aaIndex: 64, arenaWebdev: 1829 },
   "gpt-6.2-astra": { listedAs: "GPT-6.2 Astra (Max)", aaIndex: 62, arenaWebdev: 1772 },
   "gemini-4-carbon": { listedAs: "Gemini 4 Carbon (High)", aaIndex: 60, arenaText: 1527, arenaWebdev: 1758 },
+  "gemini-4-neon": { listedAs: "Gemini 4 Neon (Xhigh)", aaIndex: 62 },
   "claude-opus-5-5": { listedAs: "Claude Opus 5.5 (Max/High)", aaIndex: 59, arenaText: 1507, arenaWebdev: 1817 },
   "gpt-6.2-sol": { listedAs: "GPT-6.2 Sol (Max)", aaIndex: 57, arenaWebdev: 1753 },
   "claude-sonnet-5-5": { listedAs: "Claude Sonnet 5.5 (Max/xHigh)", aaIndex: 55, arenaWebdev: 1772 },
+  "gemini-4-hydrogen": { listedAs: "Gemini 4 Hydrogen (Xhigh)", aaIndex: 54 },
   "gpt-6.1-terra": { listedAs: "GPT-6.1 Terra (Max)", aaIndex: 51 },
   "moonshotai/Kimi-K3.1-Pro": { listedAs: "Kimi K3.1 Pro", aaIndex: 47 },
   "claude-haiku-5-5": { listedAs: "Claude Haiku 5.5 (Max)", aaIndex: 37 },

@@ -115,7 +115,7 @@ function warningsFor(line: WorkloadLine, recommendedId: string, catalog: Catalog
       `Models get less accurate on prompts over ${LONG_PROMPT_TOKENS.toLocaleString("en-US")} tokens, so we rate weaker models a step lower here. Test on your own prompts before switching.`,
     );
   }
-  if (model.legacy) out.push(`${model.name} is a legacy model; newer models in the same family are cheaper per quality.`);
+  if (model.legacy) out.push(`${model.name} has been replaced by newer models that do more for the same price or less.`);
   if (model.timeOfDay) out.push("DeepSeek bills by time of day; we assume your real-time traffic is spread evenly over the week.");
   if (model.longContext && line.avgInputTokens > model.longContext.aboveInputTokens) {
     out.push(`Prompts over ${model.longContext.aboveInputTokens.toLocaleString("en-US")} tokens are billed at ${model.name}'s long-context rate.`);

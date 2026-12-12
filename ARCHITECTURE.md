@@ -110,7 +110,7 @@ Every lever is measured against the state the previous lever left, so `saving(le
 
 ### Provider quirks the engine handles
 
-- **Long-context prices.** Haiku 5.5 above 100K input tokens and GPT-6.2 Astra above 272K are billed at higher rates.
+- **Long-context prices.** Haiku 5.5 above 100K input tokens and GPT-6.3 Astra above 272K are billed at higher rates.
 - **DeepSeek time-of-day pricing.** It has no batch API; off-peak hours are 50% of peak. Real-time traffic is assumed to be spread evenly across the week (35 peak hours, 133 off-peak), which is 60.4% of the peak price. Deferrable traffic can run fully off-peak, which is DeepSeek's version of the batch lever (17.2% off the blend).
 - **Providers without a cache price** (Qwen3.5 9B on Together) never get caching savings.
 

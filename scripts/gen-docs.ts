@@ -92,7 +92,7 @@ function modelTiers(): string {
     `1. **Base tier from one public number.** We use the ${BENCHMARK_SOURCES.aaIndex.name} (${BENCHMARK_SOURCES.aaIndex.url}, checked ${BENCHMARK_SOURCES.aaIndex.checked}), because it is a single composite that covers every provider here on the same scale. Cut-offs: ${AA_THRESHOLDS.filter((t) => Number.isFinite(t.min))
       .map((t) => `${t.tier} ≥ ${t.min}`)
       .join(", ")}, otherwise limited.`,
-    `2. **Cross-check with LMArena.** Text (${BENCHMARK_SOURCES.arenaText.url}) and WebDev (${BENCHMARK_SOURCES.arenaWebdev.url}) scores are shown below. Every model in the frontier tier is also in the WebDev top 8, which backs the code placements.`,
+    `2. **Cross-check with LMArena.** Text (${BENCHMARK_SOURCES.arenaText.url}) and WebDev (${BENCHMARK_SOURCES.arenaWebdev.url}) scores are shown below. Every frontier-tier model that has a WebDev score is at 1,750 or above, which backs the code placements.`,
     "3. **Per-task adjustment (judgement).** " +
       Object.entries(TASK_ADJUSTMENT)
         .map(([t, s]) => `${t} ${s > 0 ? `+${s}` : s === 0 ? "±0" : s}`)
@@ -147,7 +147,7 @@ function modelTiers(): string {
     "- **The per-task adjustment** above is our call, not a benchmark output. It is the main lever on how aggressive recommendations are, so it is kept in one place (`TASK_ADJUSTMENT` in `src/lib/catalog/tiers.ts`).",
     "- **One composite index for everything.** Task-specific leaderboards (SWE-bench, tool-use benchmarks) would be better for code and agentic placements, but on the day we checked, the SWE-bench Verified table did not render and Artificial Analysis showed no Coding/Agentic sub-index values, so we did not use them.",
     "- **DeepSeek V4 Pro scores below DeepSeek V4.1 Flash** (23 vs 32) because the Pro release is older (0813 vs 1017). We follow the data rather than the product names.",
-    "- **Legacy OpenAI models** (GPT-4.1, GPT-4o, GPT-4o mini) are here so people can select what they run today. They are never recommended, so their tier only affects the \"your model is below the bar\" warning.",
+    "- **Legacy OpenAI models** (GPT-6.2 Astra, GPT-4.1, GPT-4o, GPT-4o mini) are here so people can select what they run today. They are never recommended, so their tier only affects the \"your model is below the bar\" warning.",
     "- **Kimi K3.1 Pro** is listed on the Kimi K3 Hugging Face card as the newer version of that open-weight model (repo moonshotai/Kimi-K3.1-Pro), and it is the Kimi model Together prices.",
     "",
   );

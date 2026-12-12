@@ -55,6 +55,7 @@ export const PROVIDER_INFO: Record<ProviderId, ProviderInfo> = {
       "Implicit cache retention is best-effort and not given as a fixed TTL; we assume 1 hour (assumption). Writes cost the normal input price, so the TTL only affects the hit rate.",
       "Batch is 50% off, and the Batch price table lists discounted context-caching prices, so we treat them as stacking.",
       "gemini-3.8-flash prices double on 2027-01-01 ($1.50 in / $7.50 out / $0.15 cached), per the pricing page.",
+      "From 2027-01-12, cache writes on Gemini 4 models will cost 1.25x the input price, per the pricing page. Until then they cost the normal input price, which is what we use.",
     ],
   },
   mistral: {
@@ -119,10 +120,22 @@ const d = PRICES_CHECKED;
 export const MODELS: ModelInfo[] = [
   // --- OpenAI -------------------------------------------------------------
   {
+    id: "gpt-6.3-astra",
+    provider: "openai",
+    name: "GPT-6.3 Astra",
+    sizeClass: "flagship",
+    prices: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+    context: { window: 1_050_000, maxInput: 922_000, sourceUrl: "https://developers.openai.com/api/docs/models/gpt-6.3-astra", checkedDate: "2026-12-12" },
+    longContext: { aboveInputTokens: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 },
+    sourceUrl: OPENAI,
+    checkedDate: "2026-12-12",
+  },
+  {
     id: "gpt-6.2-astra",
     provider: "openai",
     name: "GPT-6.2 Astra",
     sizeClass: "flagship",
+    legacy: true,
     prices: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
     context: { window: 1_050_000, maxInput: 922_000, sourceUrl: "https://developers.openai.com/api/docs/models/gpt-6.2-astra", checkedDate: "2026-12-12" },
     longContext: { aboveInputTokens: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 },
@@ -257,6 +270,26 @@ export const MODELS: ModelInfo[] = [
     derived: "cacheWrite = input (implicit caching has no write or storage fee)",
     sourceUrl: GOOGLE,
     checkedDate: d,
+  },
+  {
+    id: "gemini-4-neon",
+    provider: "google",
+    name: "Gemini 4 Neon",
+    sizeClass: "mid",
+    prices: { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 3 },
+    context: { window: 1_048_576, sourceUrl: "https://aistudio.google.com/docs/models/gemini-4-neon", checkedDate: "2026-12-12" },
+    sourceUrl: GOOGLE,
+    checkedDate: "2026-12-12",
+  },
+  {
+    id: "gemini-4-hydrogen",
+    provider: "google",
+    name: "Gemini 4 Hydrogen",
+    sizeClass: "mid",
+    prices: { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 1.5 },
+    context: { window: 1_048_576, sourceUrl: "https://aistudio.google.com/docs/models/gemini-4-hydrogen", checkedDate: "2026-12-12" },
+    sourceUrl: GOOGLE,
+    checkedDate: "2026-12-12",
   },
   {
     id: "gemini-3.8-flash",
