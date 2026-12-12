@@ -33,20 +33,20 @@ Notes:
 
 ## Anthropic
 
-- claude-fable-5-2: input $8 / output $40 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-11
-- claude-fable-5-2 prompt caching: write $10 / read $0.8 per 1M tokens — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-11 (derived: cacheWrite = 1.25x and cacheRead = 0.1x input (pricing page multipliers for 'most models'))
-- claude-opus-5-5: input $4 / output $20 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-11
-- claude-opus-5-5 prompt caching: write $5 / read $0.2 per 1M tokens — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-11
-- claude-sonnet-5-5: input $2 / output $10 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-11
-- claude-sonnet-5-5 prompt caching: write $2.5 / read $0.1 per 1M tokens — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-11
-- claude-haiku-5-5: input $0.1 / output $0.5 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-11
-- claude-haiku-5-5 prompt caching: write $0.125 / read $0.01 per 1M tokens — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-11
-- claude-haiku-5-5 prompts over 100,000 tokens: input $0.5 / output $2.5 / cache read $0.05 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-11
+- claude-fable-5-2: input $8 / output $40 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-12
+- claude-fable-5-2 prompt caching: write $10 / read $0.2 per 1M tokens — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-12
+- claude-opus-5-5: input $4 / output $20 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-12
+- claude-opus-5-5 prompt caching: write $5 / read $0.2 per 1M tokens — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-12
+- claude-sonnet-5-5: input $2 / output $10 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-12
+- claude-sonnet-5-5 prompt caching: write $2.5 / read $0.1 per 1M tokens — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-12
+- claude-haiku-5-5: input $0.1 / output $0.5 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-12
+- claude-haiku-5-5 prompt caching: write $0.125 / read $0.01 per 1M tokens — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-12
+- claude-haiku-5-5 prompts over 100,000 tokens: input $0.5 / output $2.5 / cache read $0.05 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-12
 - Batch: 50% off, stacks with caching — https://platform.claude.com/docs/en/build-with-claude/batch-processing — checked 2026-12-11
 - Caching rules used: minimum 512 prefix tokens, cache lifetime 5 min — https://platform.claude.com/docs/en/build-with-claude/prompt-caching — checked 2026-12-11
 
 Notes:
-- Caching is opt-in (cache_control). Default TTL 5 minutes; 5-minute writes cost 1.25x input, reads 0.1x (0.05x on Opus 5.5 and Sonnet 5.5).
+- Caching is opt-in (cache_control). Default TTL 5 minutes; 5-minute writes cost 1.25x input, reads 0.1x (0.05x on Opus 5.5 and Sonnet 5.5, 0.025x on Fable 5.2).
 - Minimum cacheable prompt is 512 tokens on the models listed here.
 - Batch is 50% off and the pricing page states the caching multipliers stack with the Batch discount.
 - Haiku 5.5 charges higher rates when a request's prompt is over 100,000 tokens.

@@ -34,7 +34,7 @@ export const PROVIDER_INFO: Record<ProviderId, ProviderInfo> = {
     batchDiscount: 0.5,
     batchStacksWithCache: true,
     notes: [
-      "Caching is opt-in (cache_control). Default TTL 5 minutes; 5-minute writes cost 1.25x input, reads 0.1x (0.05x on Opus 5.5 and Sonnet 5.5).",
+      "Caching is opt-in (cache_control). Default TTL 5 minutes; 5-minute writes cost 1.25x input, reads 0.1x (0.05x on Opus 5.5 and Sonnet 5.5, 0.025x on Fable 5.2).",
       "Minimum cacheable prompt is 512 tokens on the models listed here.",
       "Batch is 50% off and the pricing page states the caching multipliers stack with the Batch discount.",
       "Haiku 5.5 charges higher rates when a request's prompt is over 100,000 tokens.",
@@ -202,10 +202,9 @@ export const MODELS: ModelInfo[] = [
     provider: "anthropic",
     name: "Claude Fable 5.2",
     sizeClass: "flagship",
-    prices: { input: 8, output: 40, cacheRead: 0.8, cacheWrite: 10 },
-    derived: "cacheWrite = 1.25x and cacheRead = 0.1x input (pricing page multipliers for 'most models')",
+    prices: { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
     sourceUrl: ANTHROPIC,
-    checkedDate: d,
+    checkedDate: "2026-12-12",
   },
   {
     id: "claude-opus-5-5",
@@ -214,7 +213,7 @@ export const MODELS: ModelInfo[] = [
     sizeClass: "flagship",
     prices: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
     sourceUrl: ANTHROPIC,
-    checkedDate: d,
+    checkedDate: "2026-12-12",
   },
   {
     id: "claude-sonnet-5-5",
@@ -223,7 +222,7 @@ export const MODELS: ModelInfo[] = [
     sizeClass: "mid",
     prices: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
     sourceUrl: ANTHROPIC,
-    checkedDate: d,
+    checkedDate: "2026-12-12",
   },
   {
     id: "claude-haiku-5-5",
@@ -233,7 +232,7 @@ export const MODELS: ModelInfo[] = [
     prices: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
     longContext: { aboveInputTokens: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 },
     sourceUrl: ANTHROPIC,
-    checkedDate: d,
+    checkedDate: "2026-12-12",
   },
 
   // --- Google -------------------------------------------------------------
