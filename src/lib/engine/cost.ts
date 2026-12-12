@@ -100,6 +100,12 @@ export function resolveModel(catalog: Catalog, modelId: string): { model: ModelI
   return { model, provider: catalog.providers[model.provider] };
 }
 
+/** Can this model take the line's average prompt and response in one request? */
+export function fitsContext(model: ModelInfo, line: WorkloadLine): boolean {
+  const { window, maxInput = window } = model.context;
+  return line.avgInputTokens <= maxInput && line.avgInputTokens + line.avgOutputTokens <= window;
+}
+
 export function ratesFor(catalog: Catalog, modelId: string, line: WorkloadLine): EffectiveRates {
   const { model, provider } = resolveModel(catalog, modelId);
   return effectiveRates(model, provider, line.avgInputTokens);

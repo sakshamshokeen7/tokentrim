@@ -13,6 +13,7 @@ import {
   AA_THRESHOLDS,
   BENCHMARKS,
   BENCHMARK_SOURCES,
+  LONG_PROMPT_TOKENS,
   TASK_ADJUSTMENT,
   baseTier,
   tierFor,
@@ -97,7 +98,8 @@ function modelTiers(): string {
         .map(([t, s]) => `${t} ${s > 0 ? `+${s}` : s === 0 ? "±0" : s}`)
         .join(", ") +
       ". Classification/extraction and summarisation are narrow, well-specified tasks that providers explicitly position their small models for, so a model one tier down does them at the level of the tier above. Agentic, multi-step work compounds errors across steps, so non-frontier models drop one tier there; frontier models are not demoted.",
-    "4. **No index score → written judgement.** A few models have no index value on the leaderboard; their placement and reason are listed below.",
+    `4. **Long prompts.** When the average prompt is over ${LONG_PROMPT_TOKENS.toLocaleString("en-US")} tokens, models with a base tier below strong drop one more tier. Models that can't hold the prompt and response are never suggested. See "Long prompts" below.`,
+    "5. **No index score → written judgement.** A few models have no index value on the leaderboard; their placement and reason are listed below.",
     "",
     "## Base tiers and evidence\n",
     "| Model | Listed as | AA Index | LMArena Text | LMArena WebDev | Base tier | Basis |",
@@ -121,7 +123,27 @@ function modelTiers(): string {
 
   out.push(
     "",
+    "## Long prompts\n",
+    "Each model's limit, from the provider's own page. A model is only suggested if the average prompt plus response fits.\n",
+    "| Model | Context window (tokens) | Prompt limit | Source | Checked |",
+    "|---|---|---|---|---|",
+    ...MODELS.map(
+      ({ name, context: c }) =>
+        `| ${name} | ${c.window.toLocaleString("en-US")} | ${c.maxInput?.toLocaleString("en-US") ?? "—"} | ${c.sourceUrl} | ${c.checkedDate} |`,
+    ),
+    "",
+    "Fitting isn't the same as working well. NoLiMa (https://arxiv.org/abs/2502.05167, Table 3) compared scores on short prompts with scores at 32K tokens:\n",
+    "| Larger / smaller model | Share of short-prompt score kept at 32K |",
+    "|---|---|",
+    "| GPT-4o / GPT-4o mini | 70% / 16% |",
+    "| Llama 3.3 70B / Llama 3.1 8B | 44% / 19% |",
+    "| Gemini 1.5 Pro / Gemini 1.5 Flash | 52% / 34% |",
+    "",
+    "Shares are our division of the table's 32K score by its base score. Chroma's Context Rot report (https://www.trychroma.com/research/context-rot) also found that performance falls with input length.\n",
+    "The limits of this evidence: it covers 2024 and 2025 models on synthetic tests, and RULER (https://arxiv.org/abs/2404.06654) is less clear on size, with Llama 3.1 8B scoring above 70B at 128K. The fall with length is well supported. The 32K cut-off, the one-tier step and applying it by base tier are our judgement.",
+    "",
     "## Where we used judgement\n",
+    "- **The long-prompt rule** above: the direction is measured, the size of the step is not.",
     "- **The per-task adjustment** above is our call, not a benchmark output. It is the main lever on how aggressive recommendations are, so it is kept in one place (`TASK_ADJUSTMENT` in `src/lib/catalog/tiers.ts`).",
     "- **One composite index for everything.** Task-specific leaderboards (SWE-bench, tool-use benchmarks) would be better for code and agentic placements, but on the day we checked, the SWE-bench Verified table did not render and Artificial Analysis showed no Coding/Agentic sub-index values, so we did not use them.",
     "- **DeepSeek V4 Pro scores below DeepSeek V4.1 Flash** (23 vs 32) because the Pro release is older (0813 vs 1017). We follow the data rather than the product names.",

@@ -85,7 +85,7 @@ Pure functions in `src/lib/engine/`, with no I/O and no AI. The catalog (prices,
 
 ### Quality bar
 
-Each model has a tier per task type: `frontier`, `strong`, `basic` or `limited`. Tiers are computed from the Artificial Analysis Intelligence Index plus a documented per-task adjustment (see `MODEL_TIERS.md`). The user's requirement maps to a minimum tier:
+Each model has a tier per task type: `frontier`, `strong`, `basic` or `limited`. Tiers are computed from the Artificial Analysis Intelligence Index plus a documented per-task adjustment (see `MODEL_TIERS.md`). On prompts over 32K tokens, models with a base tier below `strong` drop one more tier, because accuracy falls with prompt length and weaker models tend to fall further. The user's requirement maps to a minimum tier:
 
 - must stay frontier → `frontier`
 - good enough is fine → `strong` or better
@@ -98,8 +98,8 @@ Every lever is measured against the state the previous lever left, so `saving(le
 | # | Lever | What it does |
 |---|---|---|
 | 0 | Baseline | The current model at list price. If the user already caches or batches, that is included here. |
-| 1 | **Model downgrade** | Candidates are non-legacy models rated at or above the required tier for the task, and no more expensive than the current model at list price. The winner is the candidate with the **lowest cost after levers 2–4**, not the lowest list price: a model with cheap cache reads can beat one with a lower sticker price. The top three candidates become the options table. |
-| 2 | **Routing** | Skipped for classification (lever 1 already moves the whole job) and when the chosen model is already a small model. Otherwise a fixed share of "easy" requests goes to the cheapest small model rated at least `basic` for the task: chat and RAG 30%, summarisation and code 20%, agentic 10%. This also applies under "must stay frontier": the hard requests stay on a frontier model, and only the easy ones move. |
+| 1 | **Model downgrade** | Candidates are non-legacy models that can hold the prompt and response, are rated at or above the required tier for the task, and are no more expensive than the current model at list price. The winner is the candidate with the **lowest cost after levers 2–4**, not the lowest list price: a model with cheap cache reads can beat one with a lower sticker price. The top three candidates become the options table. |
+| 2 | **Routing** | Skipped for classification (lever 1 already moves the whole job) and when the chosen model is already a small model. Otherwise a fixed share of "easy" requests goes to the cheapest small model that fits the prompt and is rated at least `basic` for the task: chat and RAG 30%, summarisation and code 20%, agentic 10%. This also applies under "must stay frontier": the hard requests stay on a frontier model, and only the easy ones move. |
 | 3 | **Prompt caching** | Skipped if the user already caches, or if the repeated prefix is shorter than the provider's minimum. Cold writes come from the provider's cache lifetime: a 5-minute TTL means at most about 8,640 writes a month, each at the provider's write price, with every other request reading at the cache price. If writes would cost more than the reads save (low volume), caching is not applied and the lever shows $0, never a negative number. |
 | 4 | **Batch** | Skipped if the user already batches. The provider's batch discount applies to the share of traffic that can wait 24 hours. Providers that don't allow batch and cache discounts together (`batchStacksWithCache = false`) are priced without caching on the batched share. |
 | 5 | **Meterline committed capacity** | A flat 20% off whatever is left after lever 4 (assumption given in the brief). Shown separately as "With Meterline", because the user can't do it alone. |

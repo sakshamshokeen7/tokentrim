@@ -1,5 +1,5 @@
 import type { QualityTier, TaskType } from "./types";
-import { QUALITY_TIERS } from "./types";
+import { QUALITY_TIERS, tierRank } from "./types";
 
 /**
  * Quality tiers are not hand-picked per model. Each model gets a *base tier*
@@ -113,6 +113,16 @@ export const TASK_ADJUSTMENT: Record<TaskType, number> = {
   agentic: -1,
 };
 
+/**
+ * Benchmark scores mostly come from short prompts, and accuracy falls as prompts
+ * grow. NoLiMa (https://arxiv.org/abs/2502.05167, Table 3) measured it at 32K
+ * tokens: in all three larger/smaller pairs the smaller model kept less of its
+ * short-prompt score (GPT-4o 70% vs GPT-4o mini 16%). So above this length,
+ * models whose base tier is below "strong" drop one tier.
+ * The direction is measured; the cut-off and the single step are our judgement.
+ */
+export const LONG_PROMPT_TOKENS = 32_000;
+
 export function baseTier(modelId: string): QualityTier {
   const b = BENCHMARKS[modelId];
   if (!b) return "limited";
@@ -122,12 +132,13 @@ export function baseTier(modelId: string): QualityTier {
   return b.judgement?.tier ?? "limited";
 }
 
-export function tierFor(modelId: string, task: TaskType): QualityTier {
+export function tierFor(modelId: string, task: TaskType, inputTokens = 0): QualityTier {
   const base = baseTier(modelId);
   const i = QUALITY_TIERS.indexOf(base);
   let step = TASK_ADJUSTMENT[task];
   // Frontier models are not demoted for agentic work: they define the bar.
   if (step < 0 && base === "frontier") step = 0;
+  if (inputTokens > LONG_PROMPT_TOKENS && tierRank(base) < tierRank("strong")) step -= 1;
   const j = Math.min(QUALITY_TIERS.length - 1, Math.max(0, i + step));
   return QUALITY_TIERS[j];
 }

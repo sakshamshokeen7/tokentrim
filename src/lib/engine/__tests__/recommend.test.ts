@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { defaultCatalog, MODELS, PROVIDER_INFO } from "../../catalog";
+import { defaultCatalog, getModel, MODELS, PROVIDER_INFO } from "../../catalog";
 import { tierRank, type Catalog, type ModelInfo } from "../../catalog/types";
-import { listCost } from "../cost";
+import { fitsContext, listCost } from "../cost";
 import { analyzeLine, analyzeWorkload, classifyOutcome, REQUIRED_TIER } from "../recommend";
 import { line } from "./helpers";
 
 const fixtureModel = (m: Partial<ModelInfo> & Pick<ModelInfo, "id" | "provider" | "prices">): ModelInfo => ({
   name: m.id,
   sizeClass: "mid",
+  context: { window: 1_000_000, sourceUrl: "https://example.com", checkedDate: "2026-12-11" },
   sourceUrl: "https://example.com",
   checkedDate: "2026-12-11",
   ...m,
@@ -96,5 +97,53 @@ describe("recommendations stay defensible", () => {
     expect(classifyOutcome(1_500)).toBe("high_savings");
     expect(classifyOutcome(400)).toBe("moderate_savings");
     expect(classifyOutcome(49.99)).toBe("already_efficient");
+  });
+});
+
+describe("long prompts", () => {
+  const longJob = (avgInputTokens: number) =>
+    line({
+      provider: "openai",
+      modelId: "gpt-6.2-astra",
+      taskType: "summarisation",
+      qualityNeed: "cheapest_that_works",
+      requestsPerMonth: 1_000,
+      avgInputTokens,
+      avgOutputTokens: 400,
+    });
+
+  it("never suggests or routes to a model the prompt doesn't fit in", () => {
+    for (const taskType of ["summarisation", "chat", "rag"] as const) {
+      for (const avgInputTokens of [100_000, 256_000, 900_000]) {
+        const r = analyzeLine({ ...longJob(avgInputTokens), taskType });
+        const ids = [...r.options.map((o) => o.modelId), r.plan.routed?.modelId].filter((id) => id !== undefined);
+        for (const id of ids) {
+          expect(getModel(id)!.context.window, `${id} at ${avgInputTokens}`).toBeGreaterThanOrEqual(avgInputTokens + 400);
+        }
+      }
+    }
+  });
+
+  it("counts the response as well as the prompt", () => {
+    const small = getModel("ministral-3b-2512")!;
+    const l = line({ avgInputTokens: small.context.window - 100, avgOutputTokens: 100 });
+    expect(fitsContext(small, l)).toBe(true);
+    expect(fitsContext(small, { ...l, avgOutputTokens: 101 })).toBe(false);
+  });
+
+  it("respects a separate prompt limit", () => {
+    expect(fitsContext(getModel("gpt-6-luna")!, line({ avgInputTokens: 930_000, avgOutputTokens: 100 }))).toBe(false);
+  });
+
+  it("stops picking a 3B model once prompts pass 32K tokens, and says why", () => {
+    expect(analyzeLine(longJob(32_000)).recommendedModelId).toBe("ministral-3b-2512");
+    const r = analyzeLine(longJob(32_001));
+    expect(r.recommendedModelId).not.toBe("ministral-3b-2512");
+    expect(r.warnings.join(" ")).toMatch(/less accurate on prompts over 32,000 tokens/);
+  });
+
+  it("flags a current model that can't hold the prompt", () => {
+    const r = analyzeLine(line({ provider: "openai", modelId: "gpt-4o", avgInputTokens: 200_000 }));
+    expect(r.warnings.join(" ")).toMatch(/accepts up to 128,000 tokens/);
   });
 });

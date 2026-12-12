@@ -1,8 +1,9 @@
 import { HIGH_SAVINGS_USD, LOW_SAVINGS_USD, METERLINE_DISCOUNT } from "../catalog/assumptions";
 import { defaultCatalog } from "../catalog";
+import { LONG_PROMPT_TOKENS } from "../catalog/tiers";
 import { tierRank } from "../catalog/types";
 import type { Catalog, QualityTier, TaskType } from "../catalog/types";
-import { listCost, resolveModel } from "./cost";
+import { fitsContext, listCost, resolveModel } from "./cost";
 import { buildLeverChain, type LeverChain } from "./levers";
 import { LEVERS } from "./types";
 import type { LeverId, LineResult, ModelOption, Outcome, QualityNeed, ReportResult, WorkloadLine } from "./types";
@@ -32,8 +33,8 @@ interface Candidate {
 }
 
 /**
- * Models we may switch this line to: not legacy, rated at or above the required
- * tier for the task, and no more expensive than the current model at list price
+ * Models we may switch this line to: not legacy, able to hold the prompt and
+ * response, rated at or above the required tier for the task, and no more expensive than the current model at list price
  * (lever 1 is a *downgrade*). The current model is always a candidate.
  */
 function candidatesFor(line: WorkloadLine, catalog: Catalog): Candidate[] {
@@ -45,7 +46,8 @@ function candidatesFor(line: WorkloadLine, catalog: Catalog): Candidate[] {
       (m) =>
         m.id === line.modelId ||
         (!m.legacy &&
-          tierRank(catalog.tierOf(m.id, line.taskType)) >= need &&
+          fitsContext(m, line) &&
+          tierRank(catalog.tierOf(m.id, line.taskType, line.avgInputTokens)) >= need &&
           listCost(line, m.id, catalog) <= currentList),
     )
     .map((m) => {
@@ -54,7 +56,7 @@ function candidatesFor(line: WorkloadLine, catalog: Catalog): Candidate[] {
         modelId: m.id,
         chain,
         finalCost: chain.costs[chain.costs.length - 1],
-        tier: catalog.tierOf(m.id, line.taskType),
+        tier: catalog.tierOf(m.id, line.taskType, line.avgInputTokens),
       };
     })
     .sort(
@@ -68,7 +70,7 @@ function candidatesFor(line: WorkloadLine, catalog: Catalog): Candidate[] {
 
 function tradeoff(c: Candidate, line: WorkloadLine, catalog: Catalog, currentCost: number): string {
   if (c.modelId === line.modelId) return "Your current model, with the cost levers applied.";
-  const currentTier = catalog.tierOf(line.modelId, line.taskType);
+  const currentTier = catalog.tierOf(line.modelId, line.taskType, line.avgInputTokens);
   const cheaper = currentCost > 0 ? 1 - c.finalCost / currentCost : 0;
   const cost = cheaper > 0 ? `${pct(cheaper)} cheaper than staying put` : "about the same cost";
   const diff = tierRank(c.tier) - tierRank(currentTier);
@@ -87,7 +89,7 @@ function reasonFor(line: WorkloadLine, best: Candidate, catalog: Catalog): strin
     return `${current.name} is already the cheapest option that meets your quality bar for ${task}.`;
   }
   if (best.modelId !== line.modelId) {
-    return `${chosen.name} is rated ${best.tier} for ${task} on public benchmarks and costs less than ${current.name} for this traffic.`;
+    return `We rate ${chosen.name} ${best.tier} for ${task}, which meets your bar, and it costs less than ${current.name} for this traffic.`;
   }
   const top = applied[0];
   return `Keep ${current.name}; the biggest win is ${top.lever}: ${top.note.charAt(0).toLowerCase()}${top.note.slice(1)}`;
@@ -97,11 +99,20 @@ function warningsFor(line: WorkloadLine, recommendedId: string, catalog: Catalog
   const out: string[] = [];
   const { model } = resolveModel(catalog, line.modelId);
   const need = REQUIRED_TIER[line.qualityNeed];
-  if (tierRank(catalog.tierOf(line.modelId, line.taskType)) < tierRank(need)) {
+  if (tierRank(catalog.tierOf(line.modelId, line.taskType, line.avgInputTokens)) < tierRank(need)) {
     out.push(
       recommendedId === line.modelId
         ? `${model.name} is rated below "${need}" for ${TASK_LABEL[line.taskType]}, and every model that meets that bar costs more. We only suggest cheaper models, not upgrades.`
-        : `${model.name} is rated below "${need}" for ${TASK_LABEL[line.taskType]} on current benchmarks, so the switch is an upgrade as well as a saving.`,
+        : `${model.name} is rated below "${need}" for ${TASK_LABEL[line.taskType]}, so the switch is an upgrade as well as a saving.`,
+    );
+  }
+  if (!fitsContext(model, line)) {
+    const limit = model.context.maxInput ?? model.context.window;
+    out.push(`${model.name} accepts up to ${limit.toLocaleString("en-US")} tokens, so requests this long would fail. Check your token counts.`);
+  }
+  if (line.avgInputTokens > LONG_PROMPT_TOKENS) {
+    out.push(
+      `Models get less accurate on prompts over ${LONG_PROMPT_TOKENS.toLocaleString("en-US")} tokens, so we rate weaker models a step lower here. Test on your own prompts before switching.`,
     );
   }
   if (model.legacy) out.push(`${model.name} is a legacy model; newer models in the same family are cheaper per quality.`);

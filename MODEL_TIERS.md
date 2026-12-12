@@ -15,7 +15,8 @@ Recommendations only move a workload to a model rated at or above the tier the u
 1. **Base tier from one public number.** We use the Artificial Analysis Intelligence Index (https://artificialanalysis.ai/leaderboards/models, checked 2026-12-11), because it is a single composite that covers every provider here on the same scale. Cut-offs: frontier ≥ 55, strong ≥ 40, basic ≥ 20, otherwise limited.
 2. **Cross-check with LMArena.** Text (https://arena.ai/leaderboard/text) and WebDev (https://arena.ai/leaderboard/code/webdev) scores are shown below. Every model in the frontier tier is also in the WebDev top 8, which backs the code placements.
 3. **Per-task adjustment (judgement).** chat ±0, classification +1, summarisation +1, code ±0, rag ±0, agentic -1. Classification/extraction and summarisation are narrow, well-specified tasks that providers explicitly position their small models for, so a model one tier down does them at the level of the tier above. Agentic, multi-step work compounds errors across steps, so non-frontier models drop one tier there; frontier models are not demoted.
-4. **No index score → written judgement.** A few models have no index value on the leaderboard; their placement and reason are listed below.
+4. **Long prompts.** When the average prompt is over 32,000 tokens, models with a base tier below strong drop one more tier. Models that can't hold the prompt and response are never suggested. See "Long prompts" below.
+5. **No index score → written judgement.** A few models have no index value on the leaderboard; their placement and reason are listed below.
 
 ## Base tiers and evidence
 
@@ -71,8 +72,50 @@ Recommendations only move a workload to a model rated at or above the tier the u
 | GLM-5.3 Flash | basic | strong | strong | basic | basic | limited |
 | Qwen3.5 9B | limited | basic | basic | limited | limited | limited |
 
+## Long prompts
+
+Each model's limit, from the provider's own page. A model is only suggested if the average prompt plus response fits.
+
+| Model | Context window (tokens) | Prompt limit | Source | Checked |
+|---|---|---|---|---|
+| GPT-6.2 Astra | 1,050,000 | 922,000 | https://developers.openai.com/api/docs/models/gpt-6.2-astra | 2026-12-12 |
+| GPT-6.2 Sol | 1,050,000 | 922,000 | https://developers.openai.com/api/docs/models/gpt-6.2-sol | 2026-12-12 |
+| GPT-6.1 Terra | 1,050,000 | 922,000 | https://developers.openai.com/api/docs/models/gpt-6.1-terra | 2026-12-12 |
+| GPT-6 Luna | 1,050,000 | 922,000 | https://developers.openai.com/api/docs/models/gpt-6-luna | 2026-12-12 |
+| GPT-4.1 | 1,047,576 | — | https://developers.openai.com/api/docs/models/gpt-4.1 | 2026-12-12 |
+| GPT-4o | 128,000 | — | https://developers.openai.com/api/docs/models/gpt-4o | 2026-12-12 |
+| GPT-4o mini | 128,000 | — | https://developers.openai.com/api/docs/models/gpt-4o-mini | 2026-12-12 |
+| Claude Fable 5.2 | 1,000,000 | — | https://platform.claude.com/docs/en/about-claude/models/overview | 2026-12-12 |
+| Claude Opus 5.5 | 1,000,000 | — | https://platform.claude.com/docs/en/about-claude/models/overview | 2026-12-12 |
+| Claude Sonnet 5.5 | 1,000,000 | — | https://platform.claude.com/docs/en/about-claude/models/overview | 2026-12-12 |
+| Claude Haiku 5.5 | 1,000,000 | — | https://platform.claude.com/docs/en/about-claude/models/overview | 2026-12-12 |
+| Gemini 4 Carbon | 1,048,576 | — | https://aistudio.google.com/docs/models/gemini-4-carbon | 2026-12-12 |
+| Gemini 3.8 Flash | 1,048,576 | — | https://aistudio.google.com/docs/models/gemini-3.8-flash | 2026-12-12 |
+| Gemini 3.5 Flash-Lite | 1,048,576 | — | https://aistudio.google.com/docs/models/gemini-3.5-flash-lite | 2026-12-12 |
+| Mistral Large 4 | 1,000,000 | — | https://docs.mistral.ai/models/mistral-large-4-0 | 2026-12-12 |
+| Mistral Small 4 | 256,000 | — | https://docs.mistral.ai/models/mistral-small-4-0-26-03 | 2026-12-12 |
+| Ministral 3 (3B) | 256,000 | — | https://docs.mistral.ai/models/ministral-3-3b-25-12 | 2026-12-12 |
+| DeepSeek V4 Pro | 1,000,000 | — | https://api-docs.deepseek.com/quick_start/pricing | 2026-12-12 |
+| DeepSeek V4.1 Flash | 1,000,000 | — | https://api-docs.deepseek.com/quick_start/pricing | 2026-12-12 |
+| Kimi K3.1 Pro | 1,048,576 | — | https://docs.together.ai/docs/serverless-models | 2026-12-12 |
+| GLM-5.3 Flash | 1,048,575 | — | https://docs.together.ai/docs/serverless-models | 2026-12-12 |
+| Qwen3.5 9B | 262,144 | — | https://docs.together.ai/docs/serverless-models | 2026-12-12 |
+
+Fitting isn't the same as working well. NoLiMa (https://arxiv.org/abs/2502.05167, Table 3) compared scores on short prompts with scores at 32K tokens:
+
+| Larger / smaller model | Share of short-prompt score kept at 32K |
+|---|---|
+| GPT-4o / GPT-4o mini | 70% / 16% |
+| Llama 3.3 70B / Llama 3.1 8B | 44% / 19% |
+| Gemini 1.5 Pro / Gemini 1.5 Flash | 52% / 34% |
+
+Shares are our division of the table's 32K score by its base score. Chroma's Context Rot report (https://www.trychroma.com/research/context-rot) also found that performance falls with input length.
+
+The limits of this evidence: it covers 2024 and 2025 models on synthetic tests, and RULER (https://arxiv.org/abs/2404.06654) is less clear on size, with Llama 3.1 8B scoring above 70B at 128K. The fall with length is well supported. The 32K cut-off, the one-tier step and applying it by base tier are our judgement.
+
 ## Where we used judgement
 
+- **The long-prompt rule** above: the direction is measured, the size of the step is not.
 - **The per-task adjustment** above is our call, not a benchmark output. It is the main lever on how aggressive recommendations are, so it is kept in one place (`TASK_ADJUSTMENT` in `src/lib/catalog/tiers.ts`).
 - **One composite index for everything.** Task-specific leaderboards (SWE-bench, tool-use benchmarks) would be better for code and agentic placements, but on the day we checked, the SWE-bench Verified table did not render and Artificial Analysis showed no Coding/Agentic sub-index values, so we did not use them.
 - **DeepSeek V4 Pro scores below DeepSeek V4.1 Flash** (23 vs 32) because the Pro release is older (0813 vs 1017). We follow the data rather than the product names.

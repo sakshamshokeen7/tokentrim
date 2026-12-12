@@ -35,6 +35,16 @@ export interface TimeOfDayPricing {
   offPeakMultiplier: number;
 }
 
+/** How much text one request can hold, from the provider's model page. */
+export interface ContextLimit {
+  /** Prompt and response together, in tokens. */
+  window: number;
+  /** Separate cap on the prompt alone, where the provider publishes one. */
+  maxInput?: number;
+  sourceUrl: string;
+  checkedDate: string;
+}
+
 export interface ProviderInfo {
   id: ProviderId;
   name: string;
@@ -59,6 +69,7 @@ export interface ModelInfo {
   name: string;
   sizeClass: SizeClass;
   prices: TokenPrices;
+  context: ContextLimit;
   longContext?: LongContextPricing;
   timeOfDay?: TimeOfDayPricing;
   /** Older model kept so users can pick it as their *current* model. Never recommended. */
@@ -95,5 +106,6 @@ export function tierRank(tier: QualityTier): number {
 export interface Catalog {
   models: ModelInfo[];
   providers: Record<ProviderId, ProviderInfo>;
-  tierOf(modelId: string, task: TaskType): QualityTier;
+  /** `inputTokens` is the average prompt length: long prompts lower some ratings. */
+  tierOf(modelId: string, task: TaskType, inputTokens?: number): QualityTier;
 }

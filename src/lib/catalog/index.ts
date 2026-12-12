@@ -10,4 +10,4 @@ export const defaultCatalog: Catalog = {
 
 export * from "./types";
 export { MODELS, PROVIDER_INFO, PRICES_CHECKED, getModel } from "./models";
-export { tierFor, baseTier } from "./tiers";
+export { tierFor, baseTier, LONG_PROMPT_TOKENS } from "./tiers";

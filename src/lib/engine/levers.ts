@@ -1,7 +1,7 @@
 import { ROUTING_SHARE } from "../catalog/assumptions";
 import { tierRank } from "../catalog/types";
 import type { Catalog, ModelInfo } from "../catalog/types";
-import { listCost, planCost, ratesFor, resolveModel } from "./cost";
+import { fitsContext, listCost, planCost, ratesFor, resolveModel } from "./cost";
 import type { LeverId, LeverResult, Plan, WorkloadLine } from "./types";
 
 const EPSILON = 1e-9;
@@ -35,7 +35,8 @@ export function routingTarget(line: WorkloadLine, primaryId: string, catalog: Ca
         m.sizeClass === "small" &&
         !m.legacy &&
         m.id !== primaryId &&
-        tierRank(catalog.tierOf(m.id, line.taskType)) >= tierRank("basic"),
+        fitsContext(m, line) &&
+        tierRank(catalog.tierOf(m.id, line.taskType, line.avgInputTokens)) >= tierRank("basic"),
     )
     .map((m) => ({ m, cost: listCost(line, m.id, catalog) }))
     .filter((c) => c.cost < primaryList)
@@ -50,6 +51,8 @@ function routingSkipReason(line: WorkloadLine, primaryId: string, catalog: Catal
   return "No cheaper small model is rated good enough for this task.";
 }
 
+const tokens = (n: number) => n.toLocaleString("en-US");
+
 function cachingNote(line: WorkloadLine, plan: Plan, catalog: Catalog, saving: number): string {
   if (line.alreadyUsingCache) return "You already use prompt caching, so it is already in your current cost.";
   const prefix = Math.round(line.repeatedPrefixShare * line.avgInputTokens);
@@ -58,9 +61,9 @@ function cachingNote(line: WorkloadLine, plan: Plan, catalog: Catalog, saving: n
   const { provider } = resolveModel(catalog, plan.primaryModelId);
   if (r.cacheRead === undefined) return `${provider.name} publishes no cached-input price for this model.`;
   if (prefix < r.minCacheTokens)
-    return `The ${prefix}-token prefix is below ${provider.name}'s ${r.minCacheTokens}-token caching minimum.`;
+    return `The ${tokens(prefix)}-token prefix is below ${provider.name}'s ${tokens(r.minCacheTokens)}-token caching minimum.`;
   if (saving <= EPSILON) return "Too few requests per cache lifetime: cache writes would cost more than the reads save.";
-  return `Cache the ${prefix}-token repeated prefix.`;
+  return `Cache the ${tokens(prefix)}-token repeated prefix.`;
 }
 
 function batchNote(line: WorkloadLine, plan: Plan, catalog: Catalog, saving: number): string {
@@ -68,7 +71,10 @@ function batchNote(line: WorkloadLine, plan: Plan, catalog: Catalog, saving: num
   if (line.batchableShare <= 0) return "No traffic can wait 24 hours.";
   const { model, provider } = resolveModel(catalog, plan.primaryModelId);
   const r = ratesFor(catalog, plan.primaryModelId, line);
-  if (r.batchDiscount <= 0 || saving <= EPSILON) return `${provider.name} offers no batch discount for this model.`;
+  if (r.batchDiscount <= 0) return `${provider.name} offers no batch discount for this model.`;
+  if (saving <= EPSILON && plan.cache && !r.batchStacksWithCache)
+    return `${provider.name} doesn't combine batch and cache discounts, and caching alone is cheaper here.`;
+  if (saving <= EPSILON) return "Batching would not lower the cost of this traffic.";
   const how = model.timeOfDay ? "off-peak" : "through the Batch API";
   return `Run the ${pct(line.batchableShare)} of traffic that can wait ${how} (${pct(r.batchDiscount)} off).`;
 }

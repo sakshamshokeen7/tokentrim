@@ -115,6 +115,27 @@ describe("batch lever", () => {
     const r = analyzeLine(l);
     expect(leverSaving(r.levers, "batch")).toBeCloseTo(r.baselineMonthly * 0.4 * 0.5, 6);
   });
+
+  it("explains a $0 batch lever when the provider won't stack batch with cache", () => {
+    // Mistral has a 50% batch discount, but batched traffic loses the cache price.
+    // Here caching the 480-token prefix beats batching the whole job uncached.
+    const r = analyzeLine(
+      line({
+        provider: "mistral",
+        modelId: "ministral-3b-2512",
+        taskType: "classification",
+        qualityNeed: "cheapest_that_works",
+        requestsPerMonth: 200_000,
+        avgInputTokens: 800,
+        avgOutputTokens: 20,
+        repeatedPrefixShare: 0.6,
+        batchableShare: 1,
+      }),
+    );
+    const batch = r.levers.find((l) => l.lever === "batch")!;
+    expect(batch.saving).toBe(0);
+    expect(batch.note).toMatch(/doesn't combine batch and cache/);
+  });
 });
 
 describe("downgrade + routing", () => {
