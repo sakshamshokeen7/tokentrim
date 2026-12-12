@@ -1,0 +1,215 @@
+# Architecture
+
+TokenTrim is a free web app that tells a team what their LLM API bill should be. A visitor describes their workload (by form, or in plain English), gets an instant cost breakdown, and can save or share the report. It is also a lead source for Meterline.
+
+## 1. System diagram
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["/ landing + calculator<br/>(React client component)"]
+    LS[(localStorage<br/>form state)]
+    ENG1["Cost engine<br/>(pure TS, same module as server)"]
+    UI <--> LS
+    UI --> ENG1
+  end
+
+  subgraph Vercel["Vercel: Next.js App Router"]
+    INTAKE["POST /api/intake"]
+    FLAG{"AI_INTAKE_ENABLED?"}
+    REPORTS["POST /api/reports"]
+    LEADS["POST /api/leads"]
+    RPAGE["/r/[id]<br/>server-rendered, per-report meta tags"]
+    OG["/r/[id]/opengraph-image<br/>dynamic PNG"]
+    ENG2["Cost engine<br/>(recompute; never trust client numbers)"]
+    INTAKE --> FLAG
+    REPORTS --> ENG2
+  end
+
+  subgraph Redis["Upstash Redis"]
+    RL[("Rate limits<br/>5/min, 20/day per IP")]
+    PC[("Prompt cache<br/>24h, key = hash of normalised text")]
+    SPEND[("Daily spend counter<br/>$2/day cap")]
+  end
+
+  LLM[["LLM provider<br/>gpt-4o-mini or gemini, JSON Schema output"]]
+  DB[("Supabase Postgres<br/>reports | leads")]
+  MAIL[["Resend"]]
+
+  UI -- "plain-English text" --> INTAKE
+  FLAG -- "off" --> FALLBACK["{ ok:false, reason } → manual form"]
+  FLAG -- "on" --> RL --> PC
+  PC -- "hit" --> UI
+  PC -- "miss" --> SPEND -- "reserve worst case" --> LLM
+  LLM -- "usage → reconcile" --> SPEND
+  LLM -- "timeout / invalid / error" --> FALLBACK
+  FALLBACK --> UI
+
+  UI -- "Share or email (lazy)" --> REPORTS --> DB
+  UI -- "email + reportId" --> LEADS --> RL
+  LEADS -- "1. insert lead" --> DB
+  LEADS -- "2. send (try/catch)" --> MAIL
+  RPAGE -- "reports table only" --> DB
+  OG -- "reports table only" --> DB
+```
+
+## 2. Data flow: plain-English input to final report
+
+1. **Describe.** The visitor types something like *"We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets."* The client blocks anything over 2,000 characters before sending.
+2. **`POST /api/intake`** runs its guards cheapest-first and stops at the first one that fails:
+   1. `AI_INTAKE_ENABLED` is false → `{ ok: false, reason: "ai_disabled" }`.
+   2. Zod check on the body (string, 1–2,000 chars).
+   3. Upstash sliding-window rate limit per IP: 5/min and 20/day.
+   4. 24-hour Redis cache keyed by the hash of the normalised text (lower-cased, whitespace collapsed). A hit returns the earlier result without calling the LLM.
+   5. Daily spend cap, two-phase. Before the call, reserve the worst-case cost (2,000 chars of input + `max_tokens` of output at the model's price) with an atomic increment. If that would push the day's total past $2, release the reservation and return `reason: "daily_ai_budget"`. After the call, replace the reservation with the real cost from the response's `usage`.
+   6. The LLM call itself: `temperature: 0`, strict JSON Schema output, `max_tokens` about 800, 10-second timeout, no retries.
+   7. Zod validation of the output, then normalisation: the model id must exist in the catalog, numbers are clamped to sane ranges, shares to 0–1.
+3. **Response.** `{ ok: true, lines, assumptions }`, where every field is `{ value, inferred }` so the UI can badge the values the LLM guessed. Any failure (flag off, cap hit, timeout, provider error, invalid JSON, schema mismatch) returns `{ ok: false, reason }`, and the UI opens the manual form with a plain message. The calculator never depends on the AI.
+4. **Review.** The extracted lines fill the same form the manual path uses. Nothing is costed until the user clicks **Calculate**.
+5. **Calculate in the browser.** The engine is pure TypeScript with no I/O, so results are instant. Form state is saved to `localStorage` on every change and survives reloads.
+6. **Results.** Headline numbers, a per-line breakdown with a one-sentence reason, the top three options per line, a chart of what each lever contributes, and either the Meterline call offer (savings over $1,000/month) or an honest "you're already efficient" message with a price-drop alert signup (under $50/month).
+7. **Share or email → `POST /api/reports`**, called lazily, only on the first Share click or email submit. The server re-validates the lines with the same Zod schema, re-runs the engine, and stores the inputs, a snapshot of the result and the pricing version. It returns a short unguessable id.
+8. **Email → `POST /api/leads`.** Rate limit and honeypot field, then insert the lead into Supabase **first**. Only after that, send the Resend email inside `try/catch`. If Resend is down or out of quota, the lead is still saved and the user still gets the `/r/[id]` link on screen.
+9. **Public page `/r/[id]`.** Server-rendered from the `reports` table. `generateMetadata` writes per-report `og:*` and `twitter:*` tags that point to `/r/[id]/opengraph-image`, which draws the savings figure.
+
+## 3. Cost engine
+
+Pure functions in `src/lib/engine/`, with no I/O and no AI. The catalog (prices, provider rules, quality tiers) is passed in as an argument, which keeps the engine testable with fixture catalogs.
+
+| File | Role |
+|---|---|
+| `types.ts` | Zod schema for a workload line (shared by form, API and LLM validation) and result types |
+| `cost.ts` | Effective rates for a model (long-context prices, DeepSeek time-of-day blend) and the monthly cost of a plan |
+| `levers.ts` | Applies the levers in order and records what each one saved |
+| `recommend.ts` | Picks the model, ranks the top three options, writes the reason and warnings, totals the report |
+
+### Quality bar
+
+Each model has a tier per task type: `frontier`, `strong`, `basic` or `limited`. Tiers are computed from the Artificial Analysis Intelligence Index plus a documented per-task adjustment (see `MODEL_TIERS.md`). The user's requirement maps to a minimum tier:
+
+- must stay frontier → `frontier`
+- good enough is fine → `strong` or better
+- cheapest that works → `basic` or better
+
+### Lever order
+
+Every lever is measured against the state the previous lever left, so `saving(lever i) = cost(after i−1) − cost(after i)`. The per-lever savings therefore add up exactly to `baseline − optimised`, and no saving can be counted twice. The test suite checks this on randomised multi-line workloads.
+
+| # | Lever | What it does |
+|---|---|---|
+| 0 | Baseline | The current model at list price. If the user already caches or batches, that is included here. |
+| 1 | **Model downgrade** | Candidates are non-legacy models rated at or above the required tier for the task, and no more expensive than the current model at list price. The winner is the candidate with the **lowest cost after levers 2–4**, not the lowest list price: a model with cheap cache reads can beat one with a lower sticker price. The top three candidates become the options table. |
+| 2 | **Routing** | Skipped for classification (lever 1 already moves the whole job) and when the chosen model is already a small model. Otherwise a fixed share of "easy" requests goes to the cheapest small model rated at least `basic` for the task: chat and RAG 30%, summarisation and code 20%, agentic 10%. This also applies under "must stay frontier": the hard requests stay on a frontier model, and only the easy ones move. |
+| 3 | **Prompt caching** | Skipped if the user already caches, or if the repeated prefix is shorter than the provider's minimum. Cold writes come from the provider's cache lifetime: a 5-minute TTL means at most about 8,640 writes a month, each at the provider's write price, with every other request reading at the cache price. If writes would cost more than the reads save (low volume), caching is not applied and the lever shows $0, never a negative number. |
+| 4 | **Batch** | Skipped if the user already batches. The provider's batch discount applies to the share of traffic that can wait 24 hours. Providers that don't allow batch and cache discounts together (`batchStacksWithCache = false`) are priced without caching on the batched share. |
+| 5 | **Meterline committed capacity** | A flat 20% off whatever is left after lever 4 (assumption given in the brief). Shown separately as "With Meterline", because the user can't do it alone. |
+
+**Why downgrade comes first.** It changes the price sheet every later lever is computed on. Caching savings on a model we are about to replace are not real savings, so caching and batch are always priced on the model the user would actually run.
+
+**Why routing runs after the downgrade, not before.** Both levers move traffic to a cheaper model. If routing ran first, sending 30% of requests to a small model and then downgrading the rest would count part of "move to a cheaper model" twice, and the routing share would be computed against a model we are about to drop. Running it second means routing only claims what is left after the best single-model choice: the gap between the chosen model and a small model, on the easy share of traffic.
+
+### Provider quirks the engine handles
+
+- **Long-context prices.** Haiku 5.5 above 100K input tokens and GPT-6.2 Astra above 272K are billed at higher rates.
+- **DeepSeek time-of-day pricing.** It has no batch API; off-peak hours are 50% of peak. Real-time traffic is assumed to be spread evenly across the week (35 peak hours, 133 off-peak), which is 60.4% of the peak price. Deferrable traffic can run fully off-peak, which is DeepSeek's version of the batch lever (17.2% off the blend).
+- **Providers without a cache price** (Qwen3.5 9B on Together) never get caching savings.
+
+### Why the engine is not an LLM
+
+Every number has to trace to a published price and a stated assumption, and the same input has to give the same answer on the results page, in the stored snapshot and in the OG image. An LLM gives neither. The only LLM in the product turns free text into the same structured form a human would fill in, and the human checks it before anything is costed.
+
+## 4. Data model (Supabase Postgres)
+
+```sql
+create table reports (
+  id               text primary key,      -- 10-char nanoid, unguessable
+  created_at       timestamptz not null default now(),
+  pricing_version  text not null,         -- PRICES_CHECKED date, e.g. '2026-12-11'
+  inputs           jsonb not null,        -- workload lines; no PII
+  result           jsonb not null,        -- snapshot rendered on /r/[id]
+  monthly_current  numeric not null,
+  monthly_optimized numeric not null,
+  annual_savings   numeric not null
+);
+
+create table leads (
+  id          uuid primary key default gen_random_uuid(),
+  report_id   text references reports(id),
+  email       text not null,
+  company     text,
+  role        text,
+  spend_band  text,
+  intent      text not null check (intent in ('save_report', 'price_alert', 'call')),
+  ip_hash     text,
+  created_at  timestamptz not null default now()
+);
+```
+
+- **PII is stripped by construction.** `/r/[id]` and its OG image query `reports` only. Email and company live in `leads`, and no public code path reads that table.
+- Row-level security is on, with no public policies. Only server routes, using the service-role key, touch the database. The key never reaches the client bundle.
+- A shared report is a **snapshot** ("prices as of 11 Dec 2026"), so a link people have already shared doesn't change silently when prices change.
+
+## 5. Resolved decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **Name: TokenTrim** | Says what it does (cut the token bill) in two syllables; works as a URL and a hashtag. |
+| 2 | **Supabase Postgres, `reports` and `leads` fully separate; reports created lazily** | Real Postgres with a dashboard for looking at leads. Keeping PII in its own table makes the public page safe by construction. Creating the report only on Share/email avoids a database row for every Calculate click, and the form state lives in `localStorage` until then. |
+| 3 | **LLM intake: gpt-4o-mini by default, Gemini via env; strict JSON Schema; 6 guards** | A small, cheap model is enough for extraction. Strict schema output plus Zod validation means invalid data never reaches the form. The guards are listed in §2 and §6. |
+| 4 | **Leads: save first, email second** | Losing a lead because the email provider failed would be the worst failure for a lead-gen tool. The Resend call is wrapped in `try/catch` after the insert. |
+| 5 | **Workload line schema** | `provider`, `modelId`, `requestsPerMonth`, `avgInputTokens`, `avgOutputTokens`, `taskType`, `qualityNeed`, `repeatedPrefixShare`, `batchableShare`, plus optional `alreadyUsingCache` and `alreadyUsingBatch` (default `false`), so teams already using caching or batch aren't shown savings they already have. |
+| 6 | **Deterministic cost engine with a fixed lever order** | See §3. |
+
+## 6. Keeping LLM cost and latency bounded
+
+- One LLM call per intake, only on an explicit submit (never while typing). Input is capped at 2,000 characters and output at about 800 tokens, so the worst-case cost of a single call is known in advance.
+- Per-IP limits (5/min, 20/day) and the 24-hour prompt cache keep repeat and scripted traffic off the model.
+- **Daily cap of $2**, below the brief's $5 limit, enforced with the reserve-then-reconcile counter in Redis. The provider-side spend limit on the API key is a second line of defence.
+- **When the cap is hit:** `/api/intake` returns `reason: "daily_ai_budget"` without calling the LLM, and the UI says the AI helper is resting for today and opens the manual form. Everything else (calculation, sharing, email) keeps working.
+- 10-second timeout and no retries on the user's path; the fallback is always the manual form.
+- `AI_INTAKE_ENABLED=false` turns the feature off entirely.
+
+## 7. Why this stack
+
+| Choice | Why | Alternatives considered |
+|---|---|---|
+| **Next.js (App Router), React, TypeScript** | The share loop needs per-report `<meta>` tags rendered on the server, because link-preview crawlers (X, Slack, LinkedIn, WhatsApp) don't run JavaScript. Next gives `generateMetadata`, `opengraph-image.tsx` and API routes in one deploy. A static landing page helps reach Lighthouse ≥ 85 on mobile. The calculator itself is an ordinary React client component. | **Vite + React SPA**: lighter, but the per-report meta tags, OG endpoint and API functions would each have to be built separately. |
+| **Tailwind** | Fast, consistent styling with no runtime CSS cost. | MUI or Mantine: larger bundles, which hurt the Lighthouse score. |
+| **Hand-drawn SVG chart** | One lever chart doesn't justify a charting library. | Recharts. |
+| **Zod** | One schema validates the form, the API body and the LLM output, and the TypeScript types come from it. | — |
+| **Supabase Postgres** | Real Postgres, free tier, easy to inspect leads. | Neon with Drizzle would work equally well. |
+| **Upstash Redis** | Rate limiting, the prompt cache and the spend counter all need shared state that survives across serverless instances. | An in-memory limiter doesn't work on serverless. |
+| **Resend** | Simplest API and a free tier. Needs a verified domain to email arbitrary addresses. | Postmark; SES (its sandbox only sends to verified recipients). |
+| **Vitest** | Fast and TypeScript-native. | Jest. |
+
+## 8. Code layout
+
+```
+src/
+  app/
+    page.tsx                      landing + calculator
+    r/[id]/page.tsx               public report (SSR + generateMetadata)
+    r/[id]/opengraph-image.tsx    dynamic OG image
+    api/intake/route.ts
+    api/reports/route.ts
+    api/leads/route.ts
+  lib/
+    catalog/   models.ts (prices, source URL, check date), tiers.ts, assumptions.ts
+    engine/    types.ts, cost.ts, levers.ts, recommend.ts  (pure, unit-tested)
+    intake/    schema, prompt, LLM client, normalisation
+    guard/     rate limit, spend cap
+scripts/gen-docs.ts               writes PRICING_SOURCES.md and MODEL_TIERS.md from the catalog
+.github/workflows/ci.yml          lint, type-check, tests, generated-docs check
+```
+
+Prices exist in exactly one place, `src/lib/catalog/models.ts`. `PRICING_SOURCES.md` and `MODEL_TIERS.md` are generated from it, and CI fails if they are out of date, so a price can't reach the engine without a source URL and a check date.
+
+## 9. Scaling to 10,000 reports a day
+
+10,000 reports a day is about 0.12 per second, so raw throughput is not the problem. Cost and third-party quotas are:
+
+- **LLM:** if half the visitors use intake, that's 5,000 calls a day. At gpt-4o-mini prices (about 1,000 input and 500 output tokens per call) that is about $2.25 a day, right at the cap. Raise the cap to match, keep the 24-hour prompt cache, and alert on the spend counter.
+- **Email:** Resend's free tier is 100 emails a day. Move to a paid plan and send from a queue (Upstash QStash or Vercel Queues) instead of inline.
+- **Database:** use Supabase's connection pooler for serverless functions and add an index on `reports(created_at)`. 10,000 rows a day is small for Postgres.
+- **Public pages and OG images** never change once created, so cache them at the CDN with a long `s-maxage`. Most share traffic then never reaches the database.
+- **Abuse:** move the per-IP limits into Vercel Firewall rules in front of the functions, and add a Turnstile challenge to the lead form if bot signups appear.
