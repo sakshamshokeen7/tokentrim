@@ -103,7 +103,7 @@ export const PROVIDER_INFO: Record<ProviderId, ProviderInfo> = {
     batchStacksWithCache: false,
     notes: [
       "Open-weight models served by a hosted provider. Groq was considered, but it shows 'Contact sales' instead of per-token prices for its Llama models and Together has no Llama chat models, so we use Together's open-weight lineup.",
-      "Caching is automatic with no write charge; entries 'typically last about an hour'. The minimum prefix is not stated, so we assume 1,024 tokens (assumption).",
+      "Caching is automatic with no write charge; entries 'typically last about an hour'. The minimum prefix 'varies by model' (their example caches 21 tokens), so we assume 1,024 tokens to be safe (assumption).",
       "Batch inference discounts currently apply only to audio models; chat models run at standard rates, so the batch lever is 0% here.",
     ],
   },
