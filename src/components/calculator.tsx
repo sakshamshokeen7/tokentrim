@@ -1,17 +1,36 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
-import { analyzeWorkload, type ReportResult, type WorkloadLine } from "@/lib/engine";
+import { PRICES_CHECKED } from "@/lib/catalog";
+import type { ReportResult, WorkloadLine } from "@/lib/engine";
 import { MAX_LINES, parseDraft, REQUIRED_FIELDS } from "@/lib/workload/draft";
 import { workloadStore } from "@/lib/workload/store";
 import { LineEditor } from "./line-editor";
-import { Report } from "./report";
+import { ShareReport } from "./share-report";
 
 interface Estimate {
   lines: WorkloadLine[];
   result: ReportResult;
   /** The form as it was when this was calculated, to spot later edits. */
   formKey: string;
+}
+
+/**
+ * The engine and the results view load on first use, not with the page: nobody needs
+ * them until they press Calculate, and leaving them out keeps the page quick to start.
+ */
+const loadEngine = () => import("@/lib/engine");
+const loadReport = () => import("./report");
+const Report = dynamic(() => loadReport().then((m) => m.Report));
+
+/** Starts both downloads early, as soon as someone touches the form. */
+let preloaded = false;
+function preload() {
+  if (preloaded) return;
+  preloaded = true;
+  void loadEngine();
+  void loadReport();
 }
 
 /** Focus a control that React is about to render. */
@@ -24,6 +43,7 @@ export function Calculator() {
     workloadStore.getServerSnapshot,
   );
   const [showErrors, setShowErrors] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [estimate, setEstimate] = useState<Estimate>();
   const resultsRef = useRef<HTMLElement>(null);
 
@@ -37,7 +57,7 @@ export function Calculator() {
     resultsRef.current?.scrollIntoView({ block: "start" });
   }, [estimate]);
 
-  function calculate(event: SubmitEvent<HTMLFormElement>) {
+  async function calculate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const firstInvalid = parsed.findIndex((p) => !p.ok);
@@ -51,6 +71,16 @@ export function Calculator() {
 
     const lines = parsed.flatMap((p) => (p.ok ? [p.line] : []));
     setShowErrors(false);
+    let engine;
+    try {
+      [engine] = await Promise.all([loadEngine(), loadReport()]);
+    } catch {
+      preloaded = false; // let the next click try the download again
+      setOffline(true);
+      return;
+    }
+    setOffline(false);
+    const { analyzeWorkload } = engine;
     setEstimate({ lines, result: analyzeWorkload(lines), formKey });
   }
 
@@ -61,7 +91,7 @@ export function Calculator() {
 
   return (
     <>
-      <form onSubmit={calculate} noValidate aria-labelledby="workload">
+      <form onSubmit={calculate} onFocus={preload} onPointerDown={preload} noValidate aria-labelledby="workload">
         <h2 id="workload" tabIndex={-1} className="font-narrow scroll-mt-6 text-3xl font-bold">
           What do you run?
         </h2>
@@ -112,7 +142,9 @@ export function Calculator() {
         <p role="status" className="mt-3 font-medium text-error empty:hidden">
           {showErrors && invalidCount > 0
             ? `Fix the highlighted fields in ${invalidCount === 1 ? "1 workload" : `${invalidCount} workloads`} to see your savings.`
-            : ""}
+            : offline
+              ? "We couldn't load the calculator. Check your connection and try again."
+              : ""}
         </p>
       </form>
 
@@ -128,7 +160,12 @@ export function Calculator() {
               You&apos;ve changed your workload since this estimate. Calculate again to update it.
             </p>
           )}
-          <Report lines={estimate.lines} result={estimate.result} />
+          <Report
+            lines={estimate.lines}
+            result={estimate.result}
+            pricesChecked={PRICES_CHECKED}
+            actions={<ShareReport key={estimate.formKey} lines={estimate.lines} />}
+          />
         </section>
       )}
     </>

@@ -1,32 +1,37 @@
-import { z } from "zod";
-import { PROVIDERS, TASK_TYPES } from "../catalog/types";
-import type { QualityTier, TaskType } from "../catalog/types";
+import type { ProviderId, QualityTier, TaskType } from "../catalog/types";
 
 export const QUALITY_NEEDS = ["must_stay_frontier", "good_enough", "cheapest_that_works"] as const;
 export type QualityNeed = (typeof QUALITY_NEEDS)[number];
 
+/** The largest numbers we price. Shared by the form's checks and the server's schema. */
+export const WORKLOAD_LIMITS = {
+  requestsPerMonth: 10_000_000_000,
+  avgInputTokens: 2_000_000,
+  avgOutputTokens: 500_000,
+} as const;
+
 /**
  * One workload line, as entered in the form or extracted by the intake LLM.
- * The same schema validates the form, the API body and the LLM output.
+ * `workloadLineSchema` in ./schema validates it wherever it comes from outside our own code.
  */
-export const workloadLineSchema = z.object({
-  id: z.string().min(1).max(64),
-  label: z.string().max(80).optional(),
-  provider: z.enum(PROVIDERS),
-  modelId: z.string().min(1).max(100),
-  requestsPerMonth: z.number().int().min(0).max(10_000_000_000),
-  avgInputTokens: z.number().int().min(0).max(2_000_000),
-  avgOutputTokens: z.number().int().min(0).max(500_000),
-  taskType: z.enum(TASK_TYPES),
-  qualityNeed: z.enum(QUALITY_NEEDS),
-  repeatedPrefixShare: z.number().min(0).max(1),
-  batchableShare: z.number().min(0).max(1),
-  alreadyUsingCache: z.boolean().default(false),
-  alreadyUsingBatch: z.boolean().default(false),
-});
-
-/** Input shape: the two `alreadyUsing*` flags may be omitted (default false). */
-export type WorkloadLine = z.input<typeof workloadLineSchema>;
+export interface WorkloadLine {
+  id: string;
+  label?: string;
+  provider: ProviderId;
+  modelId: string;
+  requestsPerMonth: number;
+  avgInputTokens: number;
+  avgOutputTokens: number;
+  taskType: TaskType;
+  qualityNeed: QualityNeed;
+  /** Share of each prompt that repeats between requests (a system prompt, say), 0–1. */
+  repeatedPrefixShare: number;
+  /** Share of requests that can wait up to 24 hours, 0–1. */
+  batchableShare: number;
+  /** Already on, so not counted as a saving. Default false. */
+  alreadyUsingCache?: boolean;
+  alreadyUsingBatch?: boolean;
+}
 
 export const LEVERS = ["downgrade", "routing", "caching", "batch"] as const;
 export type LeverId = (typeof LEVERS)[number];
@@ -53,6 +58,9 @@ export interface ModelOption {
   name: string;
   provider: string;
   tier: QualityTier;
+  /** List prices per 1M tokens and where they come from, so a saved report doesn't depend on today's catalog. */
+  prices: { input: number; output: number };
+  sourceUrl: string;
   /** Monthly cost after routing, caching and batch, before Meterline. */
   monthlyCost: number;
   isCurrent: boolean;
@@ -63,7 +71,9 @@ export interface LineResult {
   lineId: string;
   taskType: TaskType;
   currentModelId: string;
+  currentModelName: string;
   recommendedModelId: string;
+  recommendedModelName: string;
   baselineMonthly: number;
   selfServeMonthly: number;
   withMeterlineMonthly: number;

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
+import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
 const archivo = Archivo({
@@ -9,6 +10,7 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
   title: "TokenTrim: find out what your LLM bill should be",
   description:
     "Describe your LLM workload and see which cheaper models, caching and batch pricing would cut your API bill. Free, no login.",

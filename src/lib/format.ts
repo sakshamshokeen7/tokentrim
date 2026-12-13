@@ -1,12 +1,21 @@
-const whole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-const cents = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const count = new Intl.NumberFormat("en-US");
+/**
+ * Formatters are made on first use: building one is slow on a phone, and the form
+ * mostly doesn't need them until results are shown.
+ */
+function lazy(options: Intl.NumberFormatOptions) {
+  let formatter: Intl.NumberFormat | undefined;
+  return (n: number) => (formatter ??= new Intl.NumberFormat("en-US", options)).format(n);
+}
+
+const whole = lazy({ style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const cents = lazy({ style: "currency", currency: "USD" });
+const count = lazy({});
 
 /** Cents only matter on small amounts: $8.13, but $460 and $9,579. */
 export function formatUsd(amount: number): string {
   if (amount === 0) return "$0";
   if (amount < 0.01) return "<$0.01";
-  return amount < 99.995 ? cents.format(amount) : whole.format(amount);
+  return amount < 99.995 ? cents(amount) : whole(amount);
 }
 
 /**
@@ -14,7 +23,7 @@ export function formatUsd(amount: number): string {
  * visibly add up. `largest` is the biggest amount in the group.
  */
 export function formatUsdIn(largest: number): (amount: number) => string {
-  return largest < 10_000 ? cents.format : whole.format;
+  return largest < 10_000 ? cents : whole;
 }
 
 /** A per-1M-token price: $0.10, $2.00, $0.044. */
@@ -23,7 +32,7 @@ export function formatPrice(usd: number): string {
 }
 
 export function formatCount(n: number): string {
-  return count.format(n);
+  return count(n);
 }
 
 /** Rounds to a whole percent without claiming 0% or 100% for something that isn't. */

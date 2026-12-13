@@ -42,3 +42,7 @@ next-env.d.ts
 
 # assignment brief (not part of the app)
 *.pdf
+!.env.example
+
+# local screenshots
+/ss/

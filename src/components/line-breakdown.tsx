@@ -1,4 +1,3 @@
-import { getModel } from "@/lib/catalog";
 import type { LineResult, ModelOption, WorkloadLine } from "@/lib/engine";
 import { formatPrice, formatUsd, formatUsdIn } from "@/lib/format";
 import { LEVER_LABELS, TASK_LABELS, TIER_LABELS } from "@/lib/workload/labels";
@@ -8,8 +7,6 @@ interface LineBreakdownProps {
   result: LineResult;
   position: number;
 }
-
-const modelName = (id: string) => getModel(id)?.name ?? id;
 
 export function LineBreakdown({ input, result, position }: LineBreakdownProps) {
   const saving = result.baselineMonthly - result.selfServeMonthly;
@@ -26,10 +23,10 @@ export function LineBreakdown({ input, result, position }: LineBreakdownProps) {
       </header>
 
       <dl className="mt-5 grid gap-x-8 gap-y-4 sm:grid-cols-3">
-        <Change label="Now" model={modelName(result.currentModelId)} cost={usd(result.baselineMonthly)} />
+        <Change label="Now" model={result.currentModelName} cost={usd(result.baselineMonthly)} />
         <Change
           label={switched ? "Switch to" : "Keep"}
-          model={modelName(result.recommendedModelId)}
+          model={result.recommendedModelName}
           cost={usd(result.selfServeMonthly)}
         />
         <div>
@@ -98,30 +95,25 @@ function Options({ options, recommendedId }: { options: ModelOption[]; recommend
         {options.length === 1 ? "Nothing cheaper meets your bar" : `Your ${options.length} cheapest options`}
       </h5>
       <ul className="mt-3 grid gap-x-8 gap-y-5 sm:grid-cols-3">
-        {options.map((o) => {
-          const model = getModel(o.modelId);
-          return (
-            <li key={o.modelId} className="border-t-2 border-line pt-3 first:border-ink">
-              <p className="font-semibold">{o.name}</p>
-              <p className="text-muted">
-                {o.modelId === recommendedId ? "Our pick" : o.isCurrent ? "Your model today" : o.provider}
-              </p>
-              <p className="mt-2">
-                <strong className="font-narrow text-xl">{formatUsd(o.monthlyCost)}</strong> a month
-              </p>
-              <p>{TIER_LABELS[o.tier]} quality for this task</p>
-              {model && (
-                <p>
-                  <a href={model.sourceUrl} className="underline underline-offset-4">
-                    {formatPrice(model.prices.input)} in, {formatPrice(model.prices.output)} out
-                  </a>{" "}
-                  per 1M tokens
-                </p>
-              )}
-              <p className="mt-2 text-muted">{o.tradeoff}</p>
-            </li>
-          );
-        })}
+        {options.map((o) => (
+          <li key={o.modelId} className="border-t-2 border-line pt-3 first:border-ink">
+            <p className="font-semibold">{o.name}</p>
+            <p className="text-muted">
+              {o.modelId === recommendedId ? "Our pick" : o.isCurrent ? "Your model today" : o.provider}
+            </p>
+            <p className="mt-2">
+              <strong className="font-narrow text-xl">{formatUsd(o.monthlyCost)}</strong> a month
+            </p>
+            <p>{TIER_LABELS[o.tier]} quality for this task</p>
+            <p>
+              <a href={o.sourceUrl} className="underline underline-offset-4">
+                {formatPrice(o.prices.input)} in, {formatPrice(o.prices.output)} out
+              </a>{" "}
+              per 1M tokens
+            </p>
+            <p className="mt-2 text-muted">{o.tradeoff}</p>
+          </li>
+        ))}
       </ul>
     </section>
   );

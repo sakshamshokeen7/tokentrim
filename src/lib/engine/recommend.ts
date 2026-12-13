@@ -124,7 +124,7 @@ function warningsFor(line: WorkloadLine, recommendedId: string, catalog: Catalog
 }
 
 export function analyzeLine(line: WorkloadLine, catalog: Catalog = defaultCatalog): LineResult {
-  resolveModel(catalog, line.modelId); // throws on unknown model
+  const { model: current } = resolveModel(catalog, line.modelId); // throws on unknown model
   const candidates = candidatesFor(line, catalog);
   const best = candidates[0];
   const { chain } = best;
@@ -139,6 +139,8 @@ export function analyzeLine(line: WorkloadLine, catalog: Catalog = defaultCatalo
       name: model.name,
       provider: catalog.providers[model.provider].name,
       tier: c.tier,
+      prices: { input: model.prices.input, output: model.prices.output },
+      sourceUrl: model.sourceUrl,
       monthlyCost: c.finalCost,
       isCurrent: c.modelId === line.modelId,
       tradeoff: tradeoff(c, line, catalog, currentOption.finalCost),
@@ -149,7 +151,9 @@ export function analyzeLine(line: WorkloadLine, catalog: Catalog = defaultCatalo
     lineId: line.id,
     taskType: line.taskType,
     currentModelId: line.modelId,
+    currentModelName: current.name,
     recommendedModelId: best.modelId,
+    recommendedModelName: resolveModel(catalog, best.modelId).model.name,
     baselineMonthly: baseline,
     selfServeMonthly: selfServe,
     withMeterlineMonthly: selfServe * (1 - METERLINE_DISCOUNT),

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { HIGH_SAVINGS_USD, METERLINE_DISCOUNT } from "@/lib/catalog/assumptions";
 import type { ReportResult, WorkloadLine } from "@/lib/engine";
 import { formatPercent, formatUsd } from "@/lib/format";
@@ -11,16 +12,22 @@ const MIN_SAVING = 0.01;
 interface ReportProps {
   lines: WorkloadLine[];
   result: ReportResult;
+  /** Date the prices were checked: today's catalog, or the snapshot's for a shared report. */
+  pricesChecked: string;
+  /** Shown under the headline: the share button, or a link back to the calculator. */
+  actions?: ReactNode;
 }
 
 /** The whole results view. No state and no browser APIs, so the share page can render it on the server. */
-export function Report({ lines, result }: ReportProps) {
+export function Report({ lines, result, pricesChecked, actions }: ReportProps) {
   const { totals, outcome } = result;
   const hasSavings = totals.monthlySavings >= MIN_SAVING;
 
   return (
     <div>
       <Headline result={result} />
+
+      {actions && <div className="mt-8">{actions}</div>}
 
       {hasSavings && (
         <div className="mt-12">
@@ -39,7 +46,7 @@ export function Report({ lines, result }: ReportProps) {
         ))}
       </div>
 
-      <Method />
+      <Method pricesChecked={pricesChecked} />
     </div>
   );
 }

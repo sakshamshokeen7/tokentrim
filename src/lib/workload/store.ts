@@ -1,8 +1,6 @@
-import { z } from "zod";
-import { blankDraft, isBlank, lineDraftSchema, MAX_LINES, nextLineId, type LineDraft } from "./draft";
+import { blankDraft, isBlank, MAX_LINES, nextLineId, readSavedDraft, type LineDraft } from "./draft";
 
 const STORAGE_KEY = "tokentrim.workload.v1";
-const savedSchema = z.array(lineDraftSchema).min(1).max(MAX_LINES);
 
 /** What the server renders, and what a first-time visitor sees. */
 const INITIAL: LineDraft[] = [blankDraft("line-1")];
@@ -13,8 +11,10 @@ const listeners = new Set<() => void>();
 export function parseSaved(raw: string | null): LineDraft[] {
   if (!raw) return INITIAL;
   try {
-    const saved = savedSchema.safeParse(JSON.parse(raw));
-    return saved.success ? saved.data : INITIAL;
+    const saved: unknown = JSON.parse(raw);
+    if (!Array.isArray(saved) || saved.length === 0 || saved.length > MAX_LINES) return INITIAL;
+    const drafts = saved.map(readSavedDraft);
+    return drafts.every((d) => d !== undefined) ? drafts : INITIAL;
   } catch {
     return INITIAL;
   }
@@ -64,6 +64,11 @@ export const workloadStore = {
   remove(id: string) {
     const rest = workloadStore.getSnapshot().filter((d) => d.id !== id);
     write(rest.length > 0 ? rest : INITIAL);
+  },
+
+  /** Replaces the whole form, e.g. with the workload from a shared report. */
+  replace(lines: LineDraft[]) {
+    write(lines.length > 0 ? lines.slice(0, MAX_LINES) : INITIAL);
   },
 
   /** Adds ready-made lines after whatever the user has already typed. */

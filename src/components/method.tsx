@@ -1,17 +1,16 @@
-import { PRICES_CHECKED } from "@/lib/catalog";
 import { METERLINE_DISCOUNT, ROUTING_SHARE } from "@/lib/catalog/assumptions";
 import { formatDate, formatPercent } from "@/lib/format";
 
 const REPO = "https://github.com/sakshamshokeen7/tokentrim/blob/main";
 
 /** The assumptions behind the numbers, next to the numbers. */
-export function Method() {
+export function Method({ pricesChecked }: { pricesChecked: string }) {
   return (
     <section className="mt-16 max-w-prose">
       <h3 className="font-narrow text-3xl font-bold">How we got these numbers</h3>
       <div className="mt-4 grid gap-3">
         <p>
-          Prices are each provider&apos;s published rates, checked on {formatDate(PRICES_CHECKED)}.{" "}
+          Prices are each provider&apos;s published rates, checked on {formatDate(pricesChecked)}.{" "}
           <a href={`${REPO}/PRICING_SOURCES.md`} className="underline underline-offset-4">
             See every price and its source
           </a>

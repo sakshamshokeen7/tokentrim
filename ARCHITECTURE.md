@@ -66,9 +66,9 @@ flowchart LR
    7. Zod validation of the output, then normalisation: the model id must exist in the catalog, numbers are clamped to sane ranges, shares to 0–1.
 3. **Response.** `{ ok: true, lines, assumptions }`, where every field is `{ value, inferred }` so the UI can badge the values the LLM guessed. Any failure (flag off, cap hit, timeout, provider error, invalid JSON, schema mismatch) returns `{ ok: false, reason }`, and the UI opens the manual form with a plain message. The calculator never depends on the AI.
 4. **Review.** The extracted lines fill the same form the manual path uses. Nothing is costed until the user clicks **Calculate**.
-5. **Calculate in the browser.** The engine is pure TypeScript with no I/O, so results are instant. Form state is saved to `localStorage` on every change and survives reloads.
+5. **Calculate in the browser.** The engine is pure TypeScript with no I/O, so results are instant. It and the results view are downloaded when the visitor first touches the form, not with the page, which keeps the page fast to start on a phone. Form state is saved to `localStorage` on every change and survives reloads.
 6. **Results.** Headline numbers, a per-line breakdown with a one-sentence reason, the top three options per line, a chart of what each lever contributes, and either the Meterline call offer (savings over $1,000/month) or an honest "you're already efficient" message with a price-drop alert signup (under $50/month).
-7. **Share or email → `POST /api/reports`**, called lazily, only on the first Share click or email submit. The server re-validates the lines with the same Zod schema, re-runs the engine, and stores the inputs, a snapshot of the result and the pricing version. It returns a short unguessable id.
+7. **Share or email → `POST /api/reports`**, called lazily, only on the first Share click or email submit. The server re-validates the lines with the Zod schema, ignores any numbers the browser sends, re-runs the engine, and stores the inputs, a snapshot of the result and the pricing version. It returns a short unguessable id.
 8. **Email → `POST /api/leads`.** Rate limit and honeypot field, then insert the lead into Supabase **first**. Only after that, send the Resend email inside `try/catch`. If Resend is down or out of quota, the lead is still saved and the user still gets the `/r/[id]` link on screen.
 9. **Public page `/r/[id]`.** Server-rendered from the `reports` table. `generateMetadata` writes per-report `og:*` and `twitter:*` tags that point to `/r/[id]/opengraph-image`, which draws the savings figure.
 
@@ -78,7 +78,8 @@ Pure functions in `src/lib/engine/`, with no I/O and no AI. The catalog (prices,
 
 | File | Role |
 |---|---|
-| `types.ts` | Zod schema for a workload line (shared by form, API and LLM validation) and result types |
+| `types.ts` | The workload line type, its limits, and result types |
+| `schema.ts` | Zod schema for a workload line, used for API bodies and LLM output. Not imported by the browser code |
 | `cost.ts` | Effective rates for a model (long-context prices, DeepSeek time-of-day blend) and the monthly cost of a plan |
 | `levers.ts` | Applies the levers in order and records what each one saved |
 | `recommend.ts` | Picks the model, ranks the top three options, writes the reason and warnings, totals the report |
@@ -146,7 +147,8 @@ create table leads (
 ```
 
 - **PII is stripped by construction.** `/r/[id]` and its OG image query `reports` only. Email and company live in `leads`, and no public code path reads that table.
-- Row-level security is on, with no public policies. Only server routes, using the service-role key, touch the database. The key never reaches the client bundle.
+- Row-level security is on, with no public policies. Only server routes, using the secret key (`SUPABASE_SECRET_KEY`), touch the database, through Supabase's REST API with plain `fetch`, so no client library ships. The key never reaches the client bundle. The schema is in `supabase/migrations/`.
+- Without Supabase settings, development keeps reports in memory and production turns sharing off with a clear message, rather than handing out links that break on the next deploy.
 - A shared report is a **snapshot** ("prices as of 11 Dec 2026"), so a link people have already shared doesn't change silently when prices change.
 
 ## 5. Resolved decisions
@@ -176,7 +178,7 @@ create table leads (
 | **Next.js (App Router), React, TypeScript** | The share loop needs per-report `<meta>` tags rendered on the server, because link-preview crawlers (X, Slack, LinkedIn, WhatsApp) don't run JavaScript. Next gives `generateMetadata`, `opengraph-image.tsx` and API routes in one deploy. A static landing page helps reach Lighthouse ≥ 85 on mobile. The calculator itself is an ordinary React client component. | **Vite + React SPA**: lighter, but the per-report meta tags, OG endpoint and API functions would each have to be built separately. |
 | **Tailwind** | Fast, consistent styling with no runtime CSS cost. | MUI or Mantine: larger bundles, which hurt the Lighthouse score. |
 | **Hand-drawn SVG chart** | One lever chart doesn't justify a charting library. | Recharts. |
-| **Zod** | One schema validates the form, the API body and the LLM output, and the TypeScript types come from it. | — |
+| **Zod** | One schema validates the API body and the LLM output, and a compile-time check keeps it in step with the `WorkloadLine` type. The form checks the same limits by hand. Keeping Zod out of the browser, and loading the engine on first use, cut the page's own JavaScript from 145 KB to 29 KB (minified) and lifted the local mobile Lighthouse score from about 89 to about 93. | — |
 | **Supabase Postgres** | Real Postgres, free tier, easy to inspect leads. | Neon with Drizzle would work equally well. |
 | **Upstash Redis** | Rate limiting, the prompt cache and the spend counter all need shared state that survives across serverless instances. | An in-memory limiter doesn't work on serverless. |
 | **Resend** | Simplest API and a free tier. Needs a verified domain to email arbitrary addresses. | Postmark; SES (its sandbox only sends to verified recipients). |
@@ -196,6 +198,7 @@ src/
   lib/
     catalog/   models.ts (prices, source URL, check date), tiers.ts, assumptions.ts
     engine/    types.ts, cost.ts, levers.ts, recommend.ts  (pure, unit-tested)
+    reports/   id, request schema, storage (Supabase or in-memory), loader shared by page and OG image
     intake/    schema, prompt, LLM client, normalisation
     guard/     rate limit, spend cap
 scripts/gen-docs.ts               writes PRICING_SOURCES.md and MODEL_TIERS.md from the catalog

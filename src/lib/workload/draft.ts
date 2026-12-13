@@ -1,29 +1,72 @@
-import { z } from "zod";
 import { getModel, TASK_TYPES } from "../catalog";
-import { QUALITY_NEEDS, workloadLineSchema, type WorkloadLine } from "../engine";
+import { QUALITY_NEEDS, WORKLOAD_LIMITS, type WorkloadLine } from "../engine/types";
 import { formatCount } from "../format";
 
 /**
  * A workload line as it sits in the form. Numbers stay as typed ("40k", "", "abc")
  * until the user asks for a calculation, so half-finished input survives a reload.
  */
-export const lineDraftSchema = z.object({
-  id: z.string().min(1).max(64),
-  label: z.string().max(80),
-  // A saved model can disappear from the catalog; ask again rather than crash.
-  modelId: z.string().transform((id) => (getModel(id) ? id : "")),
-  requests: z.string().max(40),
-  inputTokens: z.string().max(40),
-  outputTokens: z.string().max(40),
-  taskType: z.enum(TASK_TYPES),
-  qualityNeed: z.enum(QUALITY_NEEDS),
-  repeatedPercent: z.number().min(0).max(100),
-  batchablePercent: z.number().min(0).max(100),
-  alreadyUsingCache: z.boolean(),
-  alreadyUsingBatch: z.boolean(),
-});
+export interface LineDraft {
+  id: string;
+  label: string;
+  modelId: string;
+  requests: string;
+  inputTokens: string;
+  outputTokens: string;
+  taskType: WorkloadLine["taskType"];
+  qualityNeed: WorkloadLine["qualityNeed"];
+  repeatedPercent: number;
+  batchablePercent: number;
+  alreadyUsingCache: boolean;
+  alreadyUsingBatch: boolean;
+}
 
-export type LineDraft = z.output<typeof lineDraftSchema>;
+const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+const isPercent = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 100;
+const isOneOf = <T extends string>(options: readonly T[], v: unknown): v is T => options.includes(v as T);
+
+/**
+ * Reads one line back from localStorage, which anything could have written to.
+ * Checked by hand rather than with Zod so the form doesn't make the browser download it.
+ */
+export function readSavedDraft(value: unknown): LineDraft | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const v = value as Record<keyof LineDraft, unknown>;
+  if (
+    !(
+      isText(v.id, 64) &&
+      v.id.length > 0 &&
+      isText(v.label, 80) &&
+      isText(v.modelId, 100) &&
+      isText(v.requests, 40) &&
+      isText(v.inputTokens, 40) &&
+      isText(v.outputTokens, 40) &&
+      isOneOf(TASK_TYPES, v.taskType) &&
+      isOneOf(QUALITY_NEEDS, v.qualityNeed) &&
+      isPercent(v.repeatedPercent) &&
+      isPercent(v.batchablePercent) &&
+      typeof v.alreadyUsingCache === "boolean" &&
+      typeof v.alreadyUsingBatch === "boolean"
+    )
+  )
+    return undefined;
+
+  return {
+    id: v.id,
+    label: v.label,
+    // A saved model can disappear from the catalog; ask again rather than crash.
+    modelId: getModel(v.modelId) ? v.modelId : "",
+    requests: v.requests,
+    inputTokens: v.inputTokens,
+    outputTokens: v.outputTokens,
+    taskType: v.taskType,
+    qualityNeed: v.qualityNeed,
+    repeatedPercent: v.repeatedPercent,
+    batchablePercent: v.batchablePercent,
+    alreadyUsingCache: v.alreadyUsingCache,
+    alreadyUsingBatch: v.alreadyUsingBatch,
+  };
+}
 
 export const MAX_LINES = 10;
 
@@ -61,6 +104,24 @@ export function nextLineId(drafts: LineDraft[]): string {
   return `line-${Math.max(0, ...used) + 1}`;
 }
 
+/** The reverse of parseDraft: puts a saved workload line back into the form. */
+export function draftFromLine(line: WorkloadLine): LineDraft {
+  return {
+    id: line.id,
+    label: line.label ?? "",
+    modelId: getModel(line.modelId) ? line.modelId : "",
+    requests: formatCount(line.requestsPerMonth),
+    inputTokens: formatCount(line.avgInputTokens),
+    outputTokens: formatCount(line.avgOutputTokens),
+    taskType: line.taskType,
+    qualityNeed: line.qualityNeed,
+    repeatedPercent: Math.round(line.repeatedPrefixShare * 100),
+    batchablePercent: Math.round(line.batchableShare * 100),
+    alreadyUsingCache: line.alreadyUsingCache ?? false,
+    alreadyUsingBatch: line.alreadyUsingBatch ?? false,
+  };
+}
+
 const SUFFIX = { "": 1, k: 1e3, m: 1e6, b: 1e9 } as const;
 
 /** Reads counts the way people write them: 40000, 40,000, 1,00,000, 40k, 1.2M. */
@@ -72,10 +133,10 @@ export function parseCount(text: string): number | undefined {
   return Math.round(base * SUFFIX[suffix.toLowerCase() as keyof typeof SUFFIX]);
 }
 
-const SCHEMA_FIELD: Record<string, RequiredField> = {
-  requestsPerMonth: "requests",
-  avgInputTokens: "inputTokens",
-  avgOutputTokens: "outputTokens",
+const LIMIT: Record<Exclude<RequiredField, "modelId">, number> = {
+  requests: WORKLOAD_LIMITS.requestsPerMonth,
+  inputTokens: WORKLOAD_LIMITS.avgInputTokens,
+  outputTokens: WORKLOAD_LIMITS.avgOutputTokens,
 };
 
 const MISSING: Record<Exclude<RequiredField, "modelId">, string> = {
@@ -94,40 +155,33 @@ export function parseDraft(draft: LineDraft): ParsedDraft {
   const read = (field: Exclude<RequiredField, "modelId">) => {
     const n = parseCount(draft[field]);
     if (!n) errors[field] = MISSING[field];
+    else if (n > LIMIT[field]) errors[field] = `That's more than we can price. The limit is ${formatCount(LIMIT[field])}.`;
     return n ?? 0;
   };
   const requestsPerMonth = read("requests");
   const avgInputTokens = read("inputTokens");
   const avgOutputTokens = read("outputTokens");
 
-  const parsed = workloadLineSchema.safeParse({
-    id: draft.id,
-    label: draft.label.trim() || undefined,
-    provider: model?.provider,
-    modelId: draft.modelId,
-    requestsPerMonth,
-    avgInputTokens,
-    avgOutputTokens,
-    taskType: draft.taskType,
-    qualityNeed: draft.qualityNeed,
-    repeatedPrefixShare: draft.repeatedPercent / 100,
-    batchableShare: draft.batchablePercent / 100,
-    alreadyUsingCache: draft.alreadyUsingCache,
-    alreadyUsingBatch: draft.alreadyUsingBatch,
-  });
+  if (!model || Object.keys(errors).length > 0) return { ok: false, errors };
 
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
-      const field = SCHEMA_FIELD[String(issue.path[0])];
-      if (field && issue.code === "too_big") {
-        errors[field] = `That's more than we can price. The limit is ${formatCount(Number(issue.maximum))}.`;
-      }
-    }
-  }
-
-  return parsed.success && Object.keys(errors).length === 0
-    ? { ok: true, line: parsed.data }
-    : { ok: false, errors };
+  return {
+    ok: true,
+    line: {
+      id: draft.id,
+      label: draft.label.trim() || undefined,
+      provider: model.provider,
+      modelId: draft.modelId,
+      requestsPerMonth,
+      avgInputTokens,
+      avgOutputTokens,
+      taskType: draft.taskType,
+      qualityNeed: draft.qualityNeed,
+      repeatedPrefixShare: draft.repeatedPercent / 100,
+      batchableShare: draft.batchablePercent / 100,
+      alreadyUsingCache: draft.alreadyUsingCache,
+      alreadyUsingBatch: draft.alreadyUsingBatch,
+    },
+  };
 }
 
 /** The workload from the brief: a live support bot and a nightly tagging job. */

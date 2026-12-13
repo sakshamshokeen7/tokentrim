@@ -1,5 +1,6 @@
 import { Calculator } from "@/components/calculator";
 import { LoadExample } from "@/components/load-example";
+import { SiteHeader } from "@/components/site-header";
 import { TapeBar } from "@/components/tape-bar";
 import { analyzeWorkload } from "@/lib/engine";
 import { formatUsd } from "@/lib/format";
@@ -12,9 +13,7 @@ export default function Home() {
 
   return (
     <>
-      <header className="mx-auto w-full max-w-5xl px-5 pt-6 sm:px-8">
-        <p className="font-narrow text-xl font-bold">TokenTrim</p>
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-5 pb-24 sm:px-8">
         <section className="grid items-end gap-x-16 gap-y-10 pt-12 pb-14 md:grid-cols-[1.15fr_1fr] md:pt-20">
