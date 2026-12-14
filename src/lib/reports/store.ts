@@ -1,3 +1,4 @@
+import { rest, supabaseFromEnv } from "../supabase";
 import { newReportId } from "./id";
 import type { NewReport, StoredReport } from "./report";
 
@@ -29,26 +30,20 @@ interface ReportRow {
   result: StoredReport["result"];
 }
 
-const TIMEOUT_MS = 5_000;
-
 /**
  * Supabase through its REST API, with the server-only secret key. Row-level security
  * blocks everyone else, and the key never reaches the browser.
  */
 export function supabaseStore(url: string, secretKey: string): ReportStore {
-  const endpoint = `${url.replace(/\/$/, "")}/rest/v1/reports`;
-  // Legacy service-role keys are JWTs and go in both headers; new sb_secret_ keys only in apikey.
-  const auth: Record<string, string> = secretKey.startsWith("eyJ")
-    ? { apikey: secretKey, Authorization: `Bearer ${secretKey}` }
-    : { apikey: secretKey };
+  const db = { url, secretKey };
 
   return {
     async save(report) {
       const id = newReportId();
       const { totals } = report.result;
-      const res = await fetch(endpoint, {
+      const res = await rest(db, "reports", {
         method: "POST",
-        headers: { ...auth, "Content-Type": "application/json", Prefer: "return=minimal" },
+        headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
         body: JSON.stringify({
           id,
           pricing_version: report.pricingVersion,
@@ -58,8 +53,6 @@ export function supabaseStore(url: string, secretKey: string): ReportStore {
           monthly_optimized: totals.selfServeMonthly,
           annual_savings: totals.annualSavings,
         }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`Saving report failed: ${res.status} ${await res.text()}`);
       return id;
@@ -70,11 +63,7 @@ export function supabaseStore(url: string, secretKey: string): ReportStore {
         id: `eq.${id}`,
         select: "id,created_at,pricing_version,inputs,result",
       });
-      const res = await fetch(`${endpoint}?${query}`, {
-        headers: { ...auth, Accept: "application/json" },
-        cache: "no-store",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      const res = await rest(db, `reports?${query}`, { headers: { Accept: "application/json" } });
       if (!res.ok) throw new Error(`Loading report failed: ${res.status} ${await res.text()}`);
       const [row] = (await res.json()) as ReportRow[];
       return row
@@ -98,9 +87,8 @@ const globalForDev = globalThis as { devReports?: Map<string, StoredReport> };
  * instead of links that stop working after a restart.
  */
 export function getReportStore(env: NodeJS.ProcessEnv = process.env): ReportStore | null {
-  const url = env.SUPABASE_URL;
-  const key = env.SUPABASE_SECRET_KEY;
-  if (url && key) return supabaseStore(url, key);
+  const db = supabaseFromEnv(env);
+  if (db) return supabaseStore(db.url, db.secretKey);
   if (env.NODE_ENV === "production") return null;
   return memoryStore((globalForDev.devReports ??= new Map()));
 }

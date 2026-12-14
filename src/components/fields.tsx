@@ -39,16 +39,27 @@ interface TextFieldProps {
   error?: string;
   placeholder?: string;
   maxLength?: number;
+  autoComplete?: string;
 }
 
-export function TextField({ id, label, value, onChange, hint, error, placeholder, maxLength = 40 }: TextFieldProps) {
+export function TextField({
+  id,
+  label,
+  value,
+  onChange,
+  hint,
+  error,
+  placeholder,
+  maxLength = 40,
+  autoComplete = "off",
+}: TextFieldProps) {
   return (
     <Field id={id} label={label} hint={hint} error={error}>
       {(describedBy) => (
         <input
           id={id}
           type="text"
-          autoComplete="off"
+          autoComplete={autoComplete}
           value={value}
           maxLength={maxLength}
           placeholder={placeholder}

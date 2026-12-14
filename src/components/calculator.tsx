@@ -7,7 +7,6 @@ import type { ReportResult, WorkloadLine } from "@/lib/engine";
 import { MAX_LINES, parseDraft, REQUIRED_FIELDS } from "@/lib/workload/draft";
 import { workloadStore } from "@/lib/workload/store";
 import { LineEditor } from "./line-editor";
-import { ShareReport } from "./share-report";
 
 interface Estimate {
   lines: WorkloadLine[];
@@ -22,15 +21,18 @@ interface Estimate {
  */
 const loadEngine = () => import("@/lib/engine");
 const loadReport = () => import("./report");
+const loadSaveReport = () => import("./save-report");
 const Report = dynamic(() => loadReport().then((m) => m.Report));
+const SaveReport = dynamic(() => loadSaveReport().then((m) => m.SaveReport));
 
-/** Starts both downloads early, as soon as someone touches the form. */
+/** Starts the downloads early, as soon as someone touches the form. */
 let preloaded = false;
 function preload() {
   if (preloaded) return;
   preloaded = true;
   void loadEngine();
   void loadReport();
+  void loadSaveReport();
 }
 
 /** Focus a control that React is about to render. */
@@ -164,7 +166,7 @@ export function Calculator() {
             lines={estimate.lines}
             result={estimate.result}
             pricesChecked={PRICES_CHECKED}
-            actions={<ShareReport key={estimate.formKey} lines={estimate.lines} />}
+            actions={<SaveReport key={estimate.formKey} lines={estimate.lines} />}
           />
         </section>
       )}

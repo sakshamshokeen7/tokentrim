@@ -46,9 +46,9 @@ flowchart LR
   FALLBACK --> UI
 
   UI -- "Share or email (lazy)" --> REPORTS --> DB
-  UI -- "email + reportId" --> LEADS --> RL
-  LEADS -- "1. insert lead" --> DB
-  LEADS -- "2. send (try/catch)" --> MAIL
+  UI -- "email + reportId" --> LEADS
+  LEADS -- "1. count recent leads from this IP<br/>2. insert lead" --> DB
+  LEADS -- "3. send if configured (try/catch)" --> MAIL
   RPAGE -- "reports table only" --> DB
   OG -- "reports table only" --> DB
 ```
@@ -69,7 +69,7 @@ flowchart LR
 5. **Calculate in the browser.** The engine is pure TypeScript with no I/O, so results are instant. It and the results view are downloaded when the visitor first touches the form, not with the page, which keeps the page fast to start on a phone. Form state is saved to `localStorage` on every change and survives reloads.
 6. **Results.** Headline numbers, a per-line breakdown with a one-sentence reason, the top three options per line, a chart of what each lever contributes, and either the Meterline call offer (savings over $1,000/month) or an honest "you're already efficient" message with a price-drop alert signup (under $50/month).
 7. **Share or email → `POST /api/reports`**, called lazily, only on the first Share click or email submit. The server re-validates the lines with the Zod schema, ignores any numbers the browser sends, re-runs the engine, and stores the inputs, a snapshot of the result and the pricing version. It returns a short unguessable id.
-8. **Email → `POST /api/leads`.** Rate limit and honeypot field, then insert the lead into Supabase **first**. Only after that, send the Resend email inside `try/catch`. If Resend is down or out of quota, the lead is still saved and the user still gets the `/r/[id]` link on screen.
+8. **Email → `POST /api/leads`.** The body is capped at 4 KB and checked with Zod (email, optional company, role and spend band, each with a length limit). A hidden honeypot field catches simple bots: if it's filled in, the API answers as if it worked and saves nothing. The rate limit is 5 leads per IP per hour, counted in the `leads` table itself by `ip_hash`, so it holds across serverless instances without another service. Then the lead is inserted into Supabase **first**. Only after that is the email sent, inside `try/catch`. If sending fails, the lead is still saved and the user still gets the `/r/[id]` link on screen. Sending is off until `RESEND_API_KEY` and `EMAIL_FROM` are set, because Resend only emails arbitrary addresses from a verified domain and this deployment doesn't have one yet; until then the page says so and shows the link.
 9. **Public page `/r/[id]`.** Server-rendered from the `reports` table. `generateMetadata` writes per-report `og:*` and `twitter:*` tags that point to `/r/[id]/opengraph-image`, which draws the savings figure.
 
 ## 3. Cost engine
@@ -146,6 +146,7 @@ create table leads (
 );
 ```
 
+- **IPs are never stored.** `ip_hash` is an HMAC-SHA-256 of the IP keyed with the server secret, enough to count requests from one address but not reversible by trying every IP.
 - **PII is stripped by construction.** `/r/[id]` and its OG image query `reports` only. Email and company live in `leads`, and no public code path reads that table.
 - Row-level security is on, with no public policies. Only server routes, using the secret key (`SUPABASE_SECRET_KEY`), touch the database, through Supabase's REST API with plain `fetch`, so no client library ships. The key never reaches the client bundle. The schema is in `supabase/migrations/`.
 - Without Supabase settings, development keeps reports in memory and production turns sharing off with a clear message, rather than handing out links that break on the next deploy.
@@ -181,7 +182,7 @@ create table leads (
 | **Zod** | One schema validates the API body and the LLM output, and a compile-time check keeps it in step with the `WorkloadLine` type. The form checks the same limits by hand. Keeping Zod out of the browser, and loading the engine on first use, cut the page's own JavaScript from 145 KB to 29 KB (minified) and lifted the local mobile Lighthouse score from about 89 to about 93. | — |
 | **Supabase Postgres** | Real Postgres, free tier, easy to inspect leads. | Neon with Drizzle would work equally well. |
 | **Upstash Redis** | Rate limiting, the prompt cache and the spend counter all need shared state that survives across serverless instances. | An in-memory limiter doesn't work on serverless. |
-| **Resend** | Simplest API and a free tier. Needs a verified domain to email arbitrary addresses. | Postmark; SES (its sandbox only sends to verified recipients). |
+| **Resend** | Simplest API and a free tier. Needs a verified domain to email arbitrary addresses, so it stays off until one is set up; the code path is built and tested, and turning it on is two environment variables. | Postmark; SES (its sandbox only sends to verified recipients). |
 | **Vitest** | Fast and TypeScript-native. | Jest. |
 
 ## 8. Code layout
@@ -199,6 +200,8 @@ src/
     catalog/   models.ts (prices, source URL, check date), tiers.ts, assumptions.ts
     engine/    types.ts, cost.ts, levers.ts, recommend.ts  (pure, unit-tested)
     reports/   id, request schema, storage (Supabase or in-memory), loader shared by page and OG image
+    leads/     form options, request schema, storage with the per-IP count, IP hashing, Resend mailer
+    supabase.ts  REST helper: secret-key headers, no caching, 5-second timeout
     intake/    schema, prompt, LLM client, normalisation
     guard/     rate limit, spend cap
 scripts/gen-docs.ts               writes PRICING_SOURCES.md and MODEL_TIERS.md from the catalog
