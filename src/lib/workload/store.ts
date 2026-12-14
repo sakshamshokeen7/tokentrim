@@ -1,4 +1,4 @@
-import { blankDraft, isBlank, MAX_LINES, nextLineId, readSavedDraft, type LineDraft } from "./draft";
+import { blankDraft, MAX_LINES, nextLineId, readSavedDraft, type LineDraft } from "./draft";
 
 const STORAGE_KEY = "tokentrim.workload.v1";
 
@@ -66,15 +66,8 @@ export const workloadStore = {
     write(rest.length > 0 ? rest : INITIAL);
   },
 
-  /** Replaces the whole form, e.g. with the workload from a shared report. */
+  /** Replaces the whole form: with the example, or with the workload from a shared report. */
   replace(lines: LineDraft[]) {
     write(lines.length > 0 ? lines.slice(0, MAX_LINES) : INITIAL);
-  },
-
-  /** Adds ready-made lines after whatever the user has already typed. */
-  append(lines: LineDraft[]) {
-    let drafts = workloadStore.getSnapshot().filter((d) => !isBlank(d));
-    for (const line of lines) drafts = [...drafts, { ...line, id: nextLineId(drafts) }];
-    write(drafts.slice(0, MAX_LINES));
   },
 };
