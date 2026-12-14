@@ -52,6 +52,14 @@ describe("POST /api/leads", () => {
     expect(await res.json()).toEqual({ ok: true, emailed: false });
   });
 
+  it("records a call request as its own intent", async () => {
+    const reportId = await savedReportId();
+    const res = await post({ reportId, email: "cto@example.com", role: "CTO", intent: "call" });
+    expect(res.status).toBe(201);
+    const devLeads = (globalThis as { devLeads?: { email: string; intent: string }[] }).devLeads ?? [];
+    expect(devLeads.at(-1)).toMatchObject({ email: "cto@example.com", intent: "call" });
+  });
+
   it("says which field is wrong when the email is bad", async () => {
     const res = await post({ reportId: await savedReportId(), email: "not an email" });
     expect(res.status).toBe(400);

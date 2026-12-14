@@ -14,18 +14,22 @@ interface ReportProps {
   result: ReportResult;
   /** Date the prices were checked: today's catalog, or the snapshot's for a shared report. */
   pricesChecked: string;
-  /** Shown under the headline: the share button, or a link back to the calculator. */
+  /** Shown under the headline: the save and share box, or a link back to the calculator. */
   actions?: ReactNode;
+  /** The call button inside the Meterline panel, shown only for high savings. */
+  meterlineAction?: ReactNode;
 }
 
 /** The whole results view. No state and no browser APIs, so the share page can render it on the server. */
-export function Report({ lines, result, pricesChecked, actions }: ReportProps) {
+export function Report({ lines, result, pricesChecked, actions, meterlineAction }: ReportProps) {
   const { totals, outcome } = result;
   const hasSavings = totals.monthlySavings >= MIN_SAVING;
 
   return (
     <div>
       <Headline result={result} />
+
+      {outcome === "high_savings" && <MeterlinePanel totals={totals} action={meterlineAction} />}
 
       {actions && <div className="mt-8">{actions}</div>}
 
@@ -34,8 +38,6 @@ export function Report({ lines, result, pricesChecked, actions }: ReportProps) {
           <SavingsChart totals={totals} />
         </div>
       )}
-
-      {outcome === "high_savings" && <MeterlinePanel totals={totals} />}
 
       <h3 className="font-narrow mt-16 text-3xl font-bold">
         {hasSavings ? "What to change" : "What we checked"}
@@ -94,9 +96,9 @@ function Figure({ label, value }: { label: string; value: number }) {
   );
 }
 
-function MeterlinePanel({ totals }: { totals: ReportResult["totals"] }) {
+function MeterlinePanel({ totals, action }: { totals: ReportResult["totals"]; action?: ReactNode }) {
   return (
-    <aside aria-labelledby="meterline" className="mt-12 rounded-lg bg-tape p-6 text-[#17202a] sm:p-8">
+    <aside aria-labelledby="meterline" className="mt-10 rounded-lg bg-tape p-6 text-[#17202a] sm:p-8">
       <h3 id="meterline" className="font-narrow text-3xl font-bold text-balance">
         Meterline can take another {formatUsd(totals.meterlineMonthly * 12)} a year off
       </h3>
@@ -105,6 +107,7 @@ function MeterlinePanel({ totals }: { totals: ReportResult["totals"] }) {
         capacity at {formatPercent(METERLINE_DISCOUNT)} off list price, which would bring your bill from{" "}
         {formatUsd(totals.selfServeMonthly)} to {formatUsd(totals.withMeterlineMonthly)} a month.
       </p>
+      {action}
     </aside>
   );
 }

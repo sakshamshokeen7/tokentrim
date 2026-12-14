@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CallMeterline } from "@/components/call-meterline";
 import { EditCopy } from "@/components/edit-copy";
 import { Report } from "@/components/report";
 import { SiteHeader } from "@/components/site-header";
@@ -73,6 +74,7 @@ async function SharedReport({ id }: { id: string }) {
         lines={report.inputs}
         result={report.result}
         pricesChecked={report.pricingVersion}
+        meterlineAction={<CallMeterline reportId={report.id} />}
         actions={
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <EditCopy lines={report.inputs} />

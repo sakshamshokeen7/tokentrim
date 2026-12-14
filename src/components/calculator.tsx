@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 import { PRICES_CHECKED } from "@/lib/catalog";
 import type { ReportResult, WorkloadLine } from "@/lib/engine";
+import { reportSaver, type ReportSaver } from "@/lib/reports/saver";
 import { MAX_LINES, parseDraft, REQUIRED_FIELDS } from "@/lib/workload/draft";
 import { workloadStore } from "@/lib/workload/store";
 import { LineEditor } from "./line-editor";
@@ -13,6 +14,8 @@ interface Estimate {
   result: ReportResult;
   /** The form as it was when this was calculated, to spot later edits. */
   formKey: string;
+  /** Stores this estimate as a report the first time someone shares it, saves it or asks for a call. */
+  saveReport: ReportSaver;
 }
 
 /**
@@ -22,8 +25,10 @@ interface Estimate {
 const loadEngine = () => import("@/lib/engine");
 const loadReport = () => import("./report");
 const loadSaveReport = () => import("./save-report");
+const loadCallMeterline = () => import("./call-meterline");
 const Report = dynamic(() => loadReport().then((m) => m.Report));
 const SaveReport = dynamic(() => loadSaveReport().then((m) => m.SaveReport));
+const CallMeterline = dynamic(() => loadCallMeterline().then((m) => m.CallMeterline));
 
 /** Starts the downloads early, as soon as someone touches the form. */
 let preloaded = false;
@@ -33,6 +38,7 @@ function preload() {
   void loadEngine();
   void loadReport();
   void loadSaveReport();
+  void loadCallMeterline();
 }
 
 /** Focus a control that React is about to render. */
@@ -83,7 +89,7 @@ export function Calculator() {
     }
     setOffline(false);
     const { analyzeWorkload } = engine;
-    setEstimate({ lines, result: analyzeWorkload(lines), formKey });
+    setEstimate({ lines, result: analyzeWorkload(lines), formKey, saveReport: reportSaver(lines) });
   }
 
   function addLine() {
@@ -166,7 +172,8 @@ export function Calculator() {
             lines={estimate.lines}
             result={estimate.result}
             pricesChecked={PRICES_CHECKED}
-            actions={<SaveReport key={estimate.formKey} lines={estimate.lines} />}
+            actions={<SaveReport key={estimate.formKey} saveReport={estimate.saveReport} />}
+            meterlineAction={<CallMeterline key={estimate.formKey} saveReport={estimate.saveReport} />}
           />
         </section>
       )}

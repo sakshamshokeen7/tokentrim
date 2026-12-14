@@ -5,6 +5,7 @@ import { analyzeWorkload } from "../engine";
 import { line } from "../engine/__tests__/helpers";
 import { draftFromLine, parseDraft } from "../workload/draft";
 import { isReportId, newReportId } from "./id";
+import { reportSaver } from "./saver";
 import { buildReport, createReportSchema } from "./report";
 import { getReportStore, memoryStore, supabaseStore } from "./store";
 
@@ -127,5 +128,31 @@ describe("draftFromLine", () => {
       lines: [line({ label: "Bot", repeatedPrefixShare: 0.7, batchableShare: 0.25, alreadyUsingCache: true })],
     }).lines[0];
     expect(parseDraft(draftFromLine(saved))).toEqual({ ok: true, line: saved });
+  });
+});
+
+describe("reportSaver", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("saves once however many buttons ask, and tries again after a failure", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ ok: false, error: "down" }, { status: 502 }))
+      .mockResolvedValueOnce(Response.json({ ok: true, id: "abcdefghij" }, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const save = reportSaver([line()]);
+
+    expect(await save()).toEqual({ ok: false, error: "down" });
+    const [a, b] = await Promise.all([save(), save()]);
+    expect(a).toEqual({ ok: true, id: "abcdefghij" });
+    expect(b).toBe(a);
+    expect(await save()).toBe(a);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a network failure as a message, not an exception", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const reply = await reportSaver([line()])();
+    expect(reply.ok).toBe(false);
   });
 });
