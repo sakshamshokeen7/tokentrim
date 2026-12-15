@@ -69,8 +69,8 @@ export function Intake() {
         Describe it in your own words
       </h2>
       <p id="describe-note" className="mt-2 max-w-prose text-muted">
-        We&apos;ll fill in the form for you to check. Your text goes to OpenAI to be read and we don&apos;t keep a copy, so
-        leave out anything private. Prefer to type the numbers? Skip to the form below.
+        We&apos;ll fill in the form for you to check. Google&apos;s Gemini reads your text, and Google may use it to improve
+        its products, so leave out anything private. Prefer to type the numbers? Skip to the form below.
       </p>
       <textarea
         ref={boxRef}

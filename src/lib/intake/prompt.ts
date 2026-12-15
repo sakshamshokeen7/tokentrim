@@ -11,15 +11,16 @@ Return one entry for each separate job, at most ${MAX_INTAKE_LINES}. A live chat
 Every value has an "inferred" flag. Set it to false only when the text states that value. Set it to true when you worked it out or guessed. If you aren't sure, use true.
 
 Model
-- Pick the id from the list below.
+- words is the exact words in the text that name or describe the model, such as "GPT-4-class models" or "claude". Use null if the text has none. "AI", "LLM" and "assistant" don't count.
+- id is the model those words mean, from the list below. If words is null, id is null. Never guess a provider.
 - If the text names a model that isn't listed, pick the closest one from the same provider and set inferred to true.
 - If the text is vague, such as "GPT-4-class", pick the model it most likely means (here gpt-4o) and set inferred to true.
 - A model named for the whole team applies to every job. If that isn't said outright, set inferred to true.
-- If there is no hint about the model, return null. Never guess a provider.
 
 Requests
 - Return the number as written and the period it is for. Don't convert it to a month yourself.
-- "Nightly" or "weekly" says when a job runs, not how much it handles. If a number has no period of its own, use month and set inferred to true. "200k tickets every night" is 200000 per day.
+- periodWords is the exact words that say how often, copied from the text: "a month", "per hour", "every night", "nightly", "weekly". Use null if there are none.
+- per is the period those words name. "Every night" and "nightly" are day. Use null if there are none.
 - callsEach is 1 unless the text says each item takes several model calls, such as six messages in each chat.
 - If no volume is given, return null. Never guess one.
 

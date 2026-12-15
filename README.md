@@ -22,6 +22,6 @@ Without them, `npm run dev` keeps shared reports and saved emails in memory unti
 
 Saving a report by email stores the lead in Supabase and shows the link on screen. To also email the link, set `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified in Resend). The live site doesn't send emails yet because it has no verified domain.
 
-"Describe it in your own words" appears when `OPENAI_API_KEY` is set. It is limited to 5 descriptions a minute and 20 a day per IP, and $2 a day in total. In production it also needs the database, which holds those counters. `npm run eval:intake` tries the prompt on descriptions with known answers. The prompt and the reasoning behind it are in [PROMPTS.md](PROMPTS.md).
+"Describe it in your own words" appears when `GEMINI_API_KEY` is set (the free tier is enough). It is limited to 5 descriptions a minute and 20 a day per IP, and $2 a day in total. In production it also needs the database, which holds those counters. `npm run eval:intake` tries the prompt on descriptions with known answers. The prompt and the reasoning behind it are in [PROMPTS.md](PROMPTS.md).
 
 Prices live in `src/lib/catalog/models.ts`; the cost engine is in `src/lib/engine/`. See [ARCHITECTURE.md](ARCHITECTURE.md).

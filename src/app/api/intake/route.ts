@@ -5,7 +5,8 @@ import { dailyBudget } from "@/lib/intake/budget";
 import { intakeKey } from "@/lib/intake/enabled";
 import { toDrafts } from "@/lib/intake/extraction";
 import { INTAKE_MAX_CHARS } from "@/lib/intake/limits";
-import { extractWorkloads, worstCaseUsd, type Extracted } from "@/lib/intake/openai";
+import { extractWorkloads, worstCaseUsd, type Extracted } from "@/lib/intake/gemini";
+import { intakeAllowedFrom } from "@/lib/intake/regions";
 
 /** Room for the longest description with every character escaped. */
 const MAX_BODY_CHARS = 16_000;
@@ -28,6 +29,9 @@ export async function POST(request: Request) {
   const apiKey = intakeKey();
   const quota = getQuota();
   if (!apiKey || !quota) return error(503, UNAVAILABLE);
+  if (!intakeAllowedFrom(request.headers)) {
+    return error(403, "Reading descriptions isn't available in your country yet. Fill in the form below instead; it works the same.");
+  }
 
   const raw = await request.text();
   if (raw.length > MAX_BODY_CHARS) return error(413, `Keep it under ${INTAKE_MAX_CHARS} characters.`);
@@ -67,6 +71,9 @@ export async function POST(request: Request) {
   }
   await budget.settle(reserved, result.costUsd);
 
+  if (result.busy) {
+    return error(503, "Too many people are using this right now. Try again in a minute, or fill in the form below.");
+  }
   if (!result.extraction) return error(502, "We couldn't read that description. Try again, or fill in the form below.");
   const lines = toDrafts(result.extraction);
   if (lines.length === 0) {

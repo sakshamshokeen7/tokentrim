@@ -26,7 +26,7 @@ flowchart LR
     REPORTS --> ENG2
   end
 
-  LLM[["OpenAI<br/>GPT-6 Luna, JSON Schema output"]]
+  LLM[["Google Gemini<br/>3.5 Flash-Lite, JSON Schema output"]]
   DB[("Supabase Postgres<br/>reports | leads | quotas")]
   MAIL[["Resend"]]
 
@@ -52,13 +52,13 @@ flowchart LR
 
 1. **Describe.** The visitor types something like *"We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets."* The box stops at 2,000 characters. It is only on the page when the intake has a key and isn't switched off.
 2. **`POST /api/intake`** checks these in order and stops at the first one that fails:
-   1. `OPENAI_API_KEY` is set, `AI_INTAKE_ENABLED` isn't `false`, and there is a shared counter store.
+   1. `GEMINI_API_KEY` is set, `AI_INTAKE_ENABLED` isn't `false`, there is a shared counter store, and the visitor isn't in the EEA, UK or Switzerland, where Google's terms don't allow the free tier.
    2. The body is small enough and passes Zod (text of 1 to 2,000 characters).
    3. The per-IP limits: 5 a minute and 20 a day.
-   4. The daily budget. Before the call it reserves the most that call could cost (every byte of the prompt, schema and text counted as a token, plus the full output limit, under $0.003). If that would take the day past $2, the LLM isn't called. After the call the reservation is swapped for the real cost from the response's `usage`. If the cost is unknown, as after a timeout, the full reservation stays.
-   5. One call to GPT-6 Luna: strict JSON Schema output, reasoning off, at most 1,600 output tokens, 10-second timeout, no retries.
+   4. The daily budget. Before the call it reserves the most that call could cost (every byte of the prompt, schema and text counted as a token, plus the full output limit, under $0.01). If that would take the day past $2, the LLM isn't called. After the call the reservation is swapped for the real cost from the response's `usage`. If the cost is unknown, as after a timeout, the full reservation stays.
+   5. One call to Gemini 3.5 Flash-Lite: JSON Schema output, minimal thinking, at most 1,600 output tokens. The whole exchange gets 15 seconds, including up to two quick retries if Google says the model is overloaded.
    6. Zod checks the reply against the same schema, and the model has to be one in our catalog.
-   7. Plain code converts it to form lines: "1,500 a day" becomes 45,000 a month here, not in the LLM.
+   7. Plain code converts it to form lines: "1,500 a day" becomes 45,000 a month here, not in the LLM. A model the text never names is dropped, and a number with no clear period is read as monthly and marked as an estimate.
 3. **Response.** `{ ok: true, lines }`, where each line lists which of its values were `estimated`. Any failure returns `{ ok: false, error }` with a message that points to the form, which works without the AI.
 4. **Review.** The lines fill the same form the manual path uses. Guessed values are marked "Estimated" until the visitor changes them. A model or volume the text didn't mention stays empty, because those two decide the bill. Nothing is costed until the visitor presses **Calculate savings**.
 5. **Calculate in the browser.** The engine is pure TypeScript with no I/O, so results are instant. It and the results view are downloaded when the visitor first touches the form, not with the page, which keeps the page fast to start on a phone. Form state is saved to `localStorage` on every change and survives reloads.
@@ -154,7 +154,7 @@ create table leads (
 |---|---|---|
 | 1 | **Name: TokenTrim** | Says what it does (cut the token bill) in two syllables; works as a URL and a hashtag. |
 | 2 | **Supabase Postgres, `reports` and `leads` fully separate; reports created lazily** | Real Postgres with a dashboard for looking at leads. Keeping PII in its own table makes the public page safe by construction. Creating the report only on Share, email or a call request avoids a database row for every Calculate click, and the form state lives in `localStorage` until then. |
-| 3 | **LLM intake: GPT-6 Luna, strict JSON Schema, guards that fail closed** | A small, cheap model should be enough for extraction, and one Zod schema both shapes the request and checks the reply, so invalid data never reaches the form. If the counters are down the intake stops rather than spend uncounted money. The prompt and the reasoning are in `PROMPTS.md`. |
+| 3 | **LLM intake: Gemini 3.5 Flash-Lite on the free tier, JSON Schema output, guards that fail closed** | A small model should be enough for extraction, and this one costs nothing at our traffic. The price of free: Google may use the text to improve its products, which the page says, and visitors in the EEA, UK and Switzerland get the form only. One Zod schema both shapes the request and checks the reply, so invalid data never reaches the form. If the counters are down the intake stops rather than spend uncounted money. The prompt and the reasoning are in `PROMPTS.md`. |
 | 4 | **Leads: save first, email second** | Losing a lead because the email provider failed would be the worst failure for a lead-gen tool. The Resend call is wrapped in `try/catch` after the insert. |
 | 5 | **Workload line schema** | `provider`, `modelId`, `requestsPerMonth`, `avgInputTokens`, `avgOutputTokens`, `taskType`, `qualityNeed`, `repeatedPrefixShare`, `batchableShare`, plus optional `alreadyUsingCache` and `alreadyUsingBatch` (default `false`), so teams already using caching or batch aren't shown savings they already have. |
 | 6 | **Deterministic cost engine with a fixed lever order** | See §3. |
@@ -163,10 +163,11 @@ create table leads (
 
 - One LLM call per intake, only when the visitor presses the button. Input is capped at 2,000 characters and output at 1,600 tokens, so the worst case is known before the call.
 - Each IP gets 5 calls a minute and 20 a day.
-- **Daily cap of $2**, below the brief's $5 limit, kept by the reserve-then-settle counter in Postgres. The check and the addition are one SQL statement, so simultaneous requests can't slip past it together. The day is a UTC date, so even spending two days' budget around midnight stays under $5 in any 24 hours. A spend limit on the OpenAI project is a second line of defence.
+- **Daily cap of $2**, below the brief's $5 limit, kept by the reserve-then-settle counter in Postgres. The check and the addition are one SQL statement, so simultaneous requests can't slip past it together. The day is a UTC date, so even spending two days' budget around midnight stays under $5 in any 24 hours. On the free tier the real bill is $0. We count at paid prices anyway, so the cap already holds if billing is turned on.
 - **When the cap is hit:** `/api/intake` answers 503 without calling the LLM, and the page says we've read as many descriptions as we can today and points to the form. Calculating, sharing and saving keep working.
 - **If the counters can't be reached,** the intake refuses. Saving a report does the opposite and goes ahead, because that costs nothing.
-- 10-second timeout and no retries.
+- **If Gemini is overloaded or its free quota runs out** (15 requests a minute for the whole site), the page says it's busy and points to the form. In testing the free tier had spells of this, which is the main cost of not paying.
+- 15 seconds at most, with up to two retries inside that and only for an "overloaded" answer. Replies usually took 1 to 5 seconds.
 - `AI_INTAKE_ENABLED=false` turns the feature off after a redeploy.
 
 ## 7. Why this stack
@@ -199,7 +200,7 @@ src/
     reports/   id, request schema, storage (Supabase or in-memory), loader shared by page and OG image
     leads/     form options, request schema, storage with the per-IP count, Resend mailer
     supabase.ts  REST helper: secret-key headers, no caching, 5-second timeout
-    intake/    schema, prompt, OpenAI call, daily budget
+    intake/    schema, prompt, Gemini call, daily budget
     guard/     IP hashing, quota counters
 scripts/eval-intake.ts            runs the real prompt on descriptions with known answers
 scripts/gen-docs.ts               writes PRICING_SOURCES.md and MODEL_TIERS.md from the catalog
@@ -212,7 +213,7 @@ Prices exist in exactly one place, `src/lib/catalog/models.ts`. `PRICING_SOURCES
 
 10,000 reports a day is about 0.12 per second, so raw throughput is not the problem. Cost and third-party quotas are:
 
-- **LLM:** if half the visitors use the intake, that's 5,000 calls a day. At GPT-6 Luna prices, with about 2,000 input and 500 output tokens a call, that is about $2.25 a day, just over the cap. Raise the cap to match, cache repeated descriptions, and alert on the spend counter.
+- **LLM:** if half the visitors use the intake, that's 5,000 calls a day. Plan on paying by then. With about 2,000 input and 500 output tokens a call, Gemini 3.5 Flash-Lite would cost about $9.25 a day and GPT-6 Luna about $2.25, so I'd test Luna on the same descriptions (`npm run eval:intake`), switch if it does as well, and raise the cap to match. Paying for either also lifts the country limit that comes with Gemini's free tier. Cache repeated descriptions and alert on the spend counter.
 - **Email:** Resend's free tier is 100 emails a day. Move to a paid plan and send from a queue (Upstash QStash or Vercel Queues) instead of inline.
 - **Database:** use Supabase's connection pooler for serverless functions and add an index on `reports(created_at)`. 10,000 rows a day is small for Postgres.
 - **Public pages and OG images** never change once created, so cache them at the CDN with a long `s-maxage`. Most share traffic then never reaches the database.

@@ -25,12 +25,14 @@ export const extractionSchema = z.object({
       z.object({
         name: z.string().describe("Two to four words, such as Support bot"),
         model: z.object({
+          words: z.string().nullable(),
           id: z.enum(MODELS.map((m) => m.id) as [string, ...string[]]).nullable(),
           inferred,
         }),
         requests: z.object({
           count: count.nullable().describe("The number as written, before any conversion"),
-          per: z.enum(PERIODS as [keyof typeof PER_MONTH, ...(keyof typeof PER_MONTH)[]]),
+          periodWords: z.string().nullable(),
+          per: z.enum(PERIODS as [keyof typeof PER_MONTH, ...(keyof typeof PER_MONTH)[]]).nullable(),
           callsEach: z.number().min(1).describe("Model calls for each item counted, normally 1"),
           inferred,
         }),
@@ -49,12 +51,22 @@ export const extractionSchema = z.object({
 
 export type Extraction = z.infer<typeof extractionSchema>;
 
-/** The same schema in the form the API takes. */
+/** Gemini rejects this schema with them in ("too many states"), so only our own check applies the limits. */
+const BOUNDS = new Set(["minimum", "maximum", "maxItems", "$schema"]);
+
+/** The same schema as plain JSON Schema, for the API. */
 export function extractionJsonSchema(): Record<string, unknown> {
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(extractionSchema);
-  void _dialect;
-  return schema;
+  const json = JSON.stringify(z.toJSONSchema(extractionSchema), (key, value: unknown) =>
+    BOUNDS.has(key) ? undefined : value,
+  );
+  return JSON.parse(json) as Record<string, unknown>;
 }
+
+/**
+ * "A nightly job that tags 200k tickets" says when the job runs, not that it's 200k a night.
+ * The LLM couldn't tell the two apart reliably, so it copies the words and this decides.
+ */
+const SCHEDULE_ONLY = /^\s*(an? |our |the )?(hourly|nightly|weekly)\b/i;
 
 /** The sliders move in steps of five. */
 const toStep = (n: number) => Math.round(n / 5) * 5;
@@ -63,14 +75,24 @@ const toText = (n: number) => (Math.round(n) > 0 ? formatCount(Math.round(n)) : 
 
 /** Turns a checked reply into form lines, noting which values the visitor should look at. */
 export function toDrafts({ workloads }: Extraction): LineDraft[] {
+  // No words naming a model means the id is made up.
+  const named = workloads.map((w) => (w.model.words && w.model.id) || "");
+  // "A support bot on GPT-4o and a nightly tagging job": the one model named probably does both.
+  const models = [...new Set(named.filter(Boolean))];
+  const shared = models.length === 1 ? models[0] : "";
+
   return workloads.map((w, i) => {
-    const requests = toText((w.requests.count ?? 0) * w.requests.callsEach * PER_MONTH[w.requests.per]);
+    // Without a clear period, assume a month: the cautious reading, and it gets marked as a guess.
+    const per = SCHEDULE_ONLY.test(w.requests.periodWords ?? "") ? null : w.requests.per;
+    const perMonth = PER_MONTH[per ?? "month"];
+    const modelId = named[i] || shared;
+    const requests = toText((w.requests.count ?? 0) * w.requests.callsEach * perMonth);
     const inputTokens = toText(w.promptTokens.value);
     const outputTokens = toText(w.responseTokens.value);
 
     const guesses: Record<EstimatedField, boolean> = {
-      modelId: w.model.inferred && w.model.id !== null,
-      requests: w.requests.inferred && requests !== "",
+      modelId: modelId !== "" && (w.model.inferred || !named[i]),
+      requests: (w.requests.inferred || per === null) && requests !== "",
       inputTokens: w.promptTokens.inferred && inputTokens !== "",
       outputTokens: w.responseTokens.inferred && outputTokens !== "",
       taskType: w.task.inferred,
@@ -82,7 +104,7 @@ export function toDrafts({ workloads }: Extraction): LineDraft[] {
     return {
       ...blankDraft(`line-${i + 1}`),
       label: w.name.trim().slice(0, 80),
-      modelId: w.model.id ?? "",
+      modelId,
       requests,
       inputTokens,
       outputTokens,

@@ -6,15 +6,15 @@ import { editDraft, parseDraft, readSavedDraft } from "../workload/draft";
 import { DAILY_BUDGET_USD, dailyBudget } from "./budget";
 import { extractionJsonSchema, toDrafts, type Extraction } from "./extraction";
 import { INTAKE_MAX_CHARS } from "./limits";
-import { worstCaseUsd } from "./openai";
+import { worstCaseUsd } from "./gemini";
 import { INTAKE_PROMPT } from "./prompt";
 
 type Workload = Extraction["workloads"][number];
 
 const workload = (changes: Partial<Workload> = {}): Workload => ({
   name: "Support bot",
-  model: { id: "gpt-4o", inferred: true },
-  requests: { count: 40_000, per: "month", callsEach: 1, inferred: false },
+  model: { words: "GPT-4-class models", id: "gpt-4o", inferred: true },
+  requests: { count: 40_000, periodWords: "a month", per: "month", callsEach: 1, inferred: false },
   promptTokens: { value: 3500, inferred: true },
   responseTokens: { value: 300, inferred: true },
   task: { value: "chat", inferred: false },
@@ -26,12 +26,12 @@ const workload = (changes: Partial<Workload> = {}): Workload => ({
   ...changes,
 });
 
-/** An OpenAI reply carrying this text. */
+/** A Gemini reply carrying this text. */
 const reply = (text: string, extra: object = {}) =>
   Response.json({
     status: "completed",
-    output: [{ type: "message", content: [{ type: "output_text", text }] }],
-    usage: { input_tokens: 2000, output_tokens: 400 },
+    steps: [{ type: "thought" }, { type: "model_output", content: [{ type: "text", text }] }],
+    usage: { total_input_tokens: 2000, total_output_tokens: 400, total_thought_tokens: 0 },
     ...extra,
   });
 
@@ -57,16 +57,40 @@ describe("toDrafts", () => {
     ["year", 12_000, 1, "1,000"],
     ["month", 40_000, 6, "240,000"],
   ] as const)("works out the monthly number itself: per %s", (per, count, callsEach, expected) => {
-    const [draft] = toDrafts({ workloads: [workload({ requests: { count, per, callsEach, inferred: false } })] });
+    const [draft] = toDrafts({ workloads: [workload({ requests: { count, periodWords: `per ${per}`, per, callsEach, inferred: false } })] });
     expect(draft.requests).toBe(expected);
+  });
+
+  it.each([
+    ["no period", null, null],
+    ["only the job's schedule", "nightly", "day"],
+    ["a schedule with the job's name", "Our hourly cron", "hour"],
+  ] as const)("assumes a month and marks it when there is %s", (_name, periodWords, per) => {
+    const [draft] = toDrafts({
+      workloads: [workload({ requests: { count: 200_000, periodWords, per, callsEach: 1, inferred: false } })],
+    });
+    expect(draft.requests).toBe("200,000");
+    expect(draft.estimated).toContain("requests");
+  });
+
+  it("shares the model between jobs only when the text names just one", () => {
+    const named = (id: "gpt-4o" | "gpt-4.1") => workload({ model: { words: id, id, inferred: false } });
+    const unnamed = workload({ model: { words: null, id: null, inferred: true } });
+
+    const one = toDrafts({ workloads: [named("gpt-4o"), unnamed] });
+    expect(one.map((d) => d.modelId)).toEqual(["gpt-4o", "gpt-4o"]);
+    expect(one.map((d) => d.estimated?.includes("modelId"))).toEqual([false, true]);
+
+    const two = toDrafts({ workloads: [named("gpt-4o"), named("gpt-4.1"), unnamed] });
+    expect(two[2].modelId).toBe("");
   });
 
   it("leaves a missing model or volume empty so the form asks for it", () => {
     const [draft] = toDrafts({
       workloads: [
         workload({
-          model: { id: null, inferred: true },
-          requests: { count: null, per: "month", callsEach: 1, inferred: true },
+          model: { words: null, id: "gpt-4o", inferred: true },
+          requests: { count: null, periodWords: null, per: null, callsEach: 1, inferred: true },
         }),
       ],
     });
@@ -94,7 +118,11 @@ describe("estimated marks", () => {
 });
 
 describe("what we send", () => {
-  it("meets the API's strict mode: every object closed and every key required", () => {
+  it("leaves out the bounds Gemini can't serve", () => {
+    expect(JSON.stringify(extractionJsonSchema())).not.toMatch(/"(minimum|maximum|maxItems)"/);
+  });
+
+  it("leaves the model no optional or extra keys", () => {
     const check = (node: unknown): void => {
       if (typeof node !== "object" || node === null) return;
       const n = node as Record<string, unknown>;
@@ -151,7 +179,7 @@ describe("POST /api/intake", () => {
 
   beforeEach(() => {
     (globalThis as { devQuotas?: unknown }).devQuotas = undefined;
-    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
     vi.stubEnv("SUPABASE_URL", "");
     vi.stubGlobal("fetch", llm);
     llm.mockReset();
@@ -169,11 +197,15 @@ describe("POST /api/intake", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, lines: [{ id: "line-1", modelId: "gpt-4o" }] });
     const sent = JSON.parse(llm.mock.calls[0][1].body as string);
-    expect(sent).toMatchObject({ model: "gpt-6-luna", store: false, text: { format: { strict: true } } });
+    expect(sent).toMatchObject({
+      model: "gemini-3.5-flash-lite",
+      store: false,
+      response_format: { mime_type: "application/json" },
+    });
   });
 
   it.each([
-    ["no key", { OPENAI_API_KEY: "" }],
+    ["no key", { GEMINI_API_KEY: "" }],
     ["switched off", { AI_INTAKE_ENABLED: "false" }],
     ["no shared counters in production", { NODE_ENV: "production" }],
   ])("answers 503 without calling the LLM: %s", async (_name, env) => {
@@ -197,7 +229,7 @@ describe("POST /api/intake", () => {
   });
 
   it("stops calling the LLM once the day's budget is spent", async () => {
-    llm.mockImplementation(async () => reply("{}", { usage: { input_tokens: 0, output_tokens: 3_999_000 } }));
+    llm.mockImplementation(async () => reply("{}", { usage: { total_input_tokens: 0, total_output_tokens: 700_000, total_thought_tokens: 99_000 } }));
     await post({ text: "a bot" }); // costs almost all of the $2
     const res = await post({ text: "a bot" });
     expect(res.status).toBe(503);
@@ -217,14 +249,47 @@ describe("POST /api/intake", () => {
     ["a timeout", () => Promise.reject(new DOMException("timed out", "TimeoutError"))],
     ["an API error", async () => new Response("bad key", { status: 401 })],
     ["text that isn't JSON", async () => reply("Sure! Here you go")],
-    ["a model we don't list", async () => reply(JSON.stringify({ workloads: [{ ...workload(), model: { id: "gpt-99", inferred: false } }] }))],
+    ["a model we don't list", async () => reply(JSON.stringify({ workloads: [{ ...workload(), model: { words: "gpt-99", id: "gpt-99", inferred: false } }] }))],
     ["a reply cut short", async () => reply(JSON.stringify({ workloads: [workload()] }), { status: "incomplete" })],
-    ["a refusal", async () => Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "refusal" }] }] })],
+    ["an empty reply", async () => Response.json({ status: "completed", steps: [] })],
   ])("points to the form after %s", async (_name, respond) => {
     llm.mockImplementation(respond);
     const res = await post({ text: "a support bot" });
     expect(res.status).toBe(502);
     expect((await res.json()).error).toMatch(/fill in the form below/);
+  });
+
+  it("says it's busy when our Gemini quota runs out", async () => {
+    llm.mockImplementation(async () => new Response("RESOURCE_EXHAUSTED", { status: 429 }));
+    const res = await post({ text: "a support bot" });
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toMatch(/Too many people/);
+  });
+
+  it("retries when the model is overloaded, then gives up", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 400 });
+    llm.mockImplementationOnce(async () => new Response("overloaded", { status: 503 }));
+    expect((await post({ text: "a support bot" })).status).toBe(200);
+    expect(llm).toHaveBeenCalledTimes(2);
+
+    llm.mockImplementation(async () => new Response("overloaded", { status: 503 }));
+    expect((await (await post({ text: "a support bot" })).json()).error).toMatch(/Too many people/);
+    expect(llm).toHaveBeenCalledTimes(5);
+    vi.useRealTimers();
+  });
+
+  it("doesn't send text from countries where the free tier isn't allowed", async () => {
+    const from = (country: string) =>
+      POST(
+        new Request("http://localhost/api/intake", {
+          method: "POST",
+          headers: { "x-forwarded-for": `198.51.100.${++ip}`, "x-vercel-ip-country": country },
+          body: JSON.stringify({ text: "a support bot" }),
+        }),
+      );
+    for (const country of ["DE", "NO", "CH", "GB"]) expect((await from(country)).status).toBe(403);
+    expect(llm).not.toHaveBeenCalled();
+    for (const country of ["IN", "US"]) expect((await from(country)).status).toBe(200);
   });
 
   it("says so when there is no workload in the text", async () => {

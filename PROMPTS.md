@@ -2,7 +2,7 @@
 
 TokenTrim uses an LLM in one place: turning a plain-English description into form lines (`POST /api/intake`). Prices, savings and recommendations are ordinary code and never touch a model.
 
-**Model:** GPT-6 Luna (`gpt-6-luna`) through OpenAI's Responses API, with reasoning off, strict JSON Schema output, at most 1,600 output tokens, a 10-second timeout and no retries. `store: false` asks OpenAI not to keep the response for later retrieval. Reading a paragraph into fields doesn't need a bigger model, and Luna is the cheapest OpenAI model in our catalog: the largest call we allow costs about $0.003.
+**Model:** Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) through Google's Interactions API, with minimal thinking, JSON Schema output, at most 1,600 output tokens, a 15-second timeout, and up to two quick retries when Google says the model is overloaded. Reading a paragraph into fields shouldn't need a bigger model, and this one is on Gemini's free tier. At paid prices the largest call we allow would cost under $0.01. The free tier lets Google use the text to improve its products, so the page says that next to the box. `store: false` only turns off saving the call for later retrieval.
 
 A test fails if the prompt or schema below stops matching the code (`src/lib/intake/prompt.ts` and `extraction.ts`).
 
@@ -18,15 +18,16 @@ Return one entry for each separate job, at most 6. A live chatbot and a nightly 
 Every value has an "inferred" flag. Set it to false only when the text states that value. Set it to true when you worked it out or guessed. If you aren't sure, use true.
 
 Model
-- Pick the id from the list below.
+- words is the exact words in the text that name or describe the model, such as "GPT-4-class models" or "claude". Use null if the text has none. "AI", "LLM" and "assistant" don't count.
+- id is the model those words mean, from the list below. If words is null, id is null. Never guess a provider.
 - If the text names a model that isn't listed, pick the closest one from the same provider and set inferred to true.
 - If the text is vague, such as "GPT-4-class", pick the model it most likely means (here gpt-4o) and set inferred to true.
 - A model named for the whole team applies to every job. If that isn't said outright, set inferred to true.
-- If there is no hint about the model, return null. Never guess a provider.
 
 Requests
 - Return the number as written and the period it is for. Don't convert it to a month yourself.
-- "Nightly" or "weekly" says when a job runs, not how much it handles. If a number has no period of its own, use month and set inferred to true. "200k tickets every night" is 200000 per day.
+- periodWords is the exact words that say how often, copied from the text: "a month", "per hour", "every night", "nightly", "weekly". Use null if there are none.
+- per is the period those words name. "Every night" and "nightly" are day. Use null if there are none.
 - callsEach is 1 unless the text says each item takes several model calls, such as six messages in each chat.
 - If no volume is given, return null. Never guess one.
 
@@ -83,14 +84,13 @@ Models
 
 ## Output schema
 
-Generated from the Zod schema that also checks the reply.
+Generated from the Zod schema that also checks the reply. The number ranges and the six-entry limit are left out here (see below) and applied only by our check.
 
 ```json
 {
   "type": "object",
   "properties": {
     "workloads": {
-      "maxItems": 6,
       "type": "array",
       "items": {
         "type": "object",
@@ -102,6 +102,12 @@ Generated from the Zod schema that also checks the reply.
           "model": {
             "type": "object",
             "properties": {
+              "words": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "id": {
                 "anyOf": [
                   {
@@ -145,6 +151,7 @@ Generated from the Zod schema that also checks the reply.
               }
             },
             "required": [
+              "words",
               "id",
               "inferred"
             ],
@@ -156,8 +163,7 @@ Generated from the Zod schema that also checks the reply.
               "count": {
                 "anyOf": [
                   {
-                    "type": "number",
-                    "minimum": 0
+                    "type": "number"
                   },
                   {
                     "type": "null"
@@ -165,20 +171,32 @@ Generated from the Zod schema that also checks the reply.
                 ],
                 "description": "The number as written, before any conversion"
               },
+              "periodWords": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "per": {
-                "type": "string",
-                "enum": [
-                  "minute",
-                  "hour",
-                  "day",
-                  "week",
-                  "month",
-                  "year"
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "minute",
+                      "hour",
+                      "day",
+                      "week",
+                      "month",
+                      "year"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "callsEach": {
                 "type": "number",
-                "minimum": 1,
                 "description": "Model calls for each item counted, normally 1"
               },
               "inferred": {
@@ -188,6 +206,7 @@ Generated from the Zod schema that also checks the reply.
             },
             "required": [
               "count",
+              "periodWords",
               "per",
               "callsEach",
               "inferred"
@@ -198,8 +217,7 @@ Generated from the Zod schema that also checks the reply.
             "type": "object",
             "properties": {
               "value": {
-                "type": "number",
-                "minimum": 0
+                "type": "number"
               },
               "inferred": {
                 "type": "boolean",
@@ -216,8 +234,7 @@ Generated from the Zod schema that also checks the reply.
             "type": "object",
             "properties": {
               "value": {
-                "type": "number",
-                "minimum": 0
+                "type": "number"
               },
               "inferred": {
                 "type": "boolean",
@@ -281,9 +298,7 @@ Generated from the Zod schema that also checks the reply.
             "type": "object",
             "properties": {
               "value": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 100
+                "type": "number"
               },
               "inferred": {
                 "type": "boolean",
@@ -300,9 +315,7 @@ Generated from the Zod schema that also checks the reply.
             "type": "object",
             "properties": {
               "value": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 100
+                "type": "number"
               },
               "inferred": {
                 "type": "boolean",
@@ -350,7 +363,19 @@ Generated from the Zod schema that also checks the reply.
 
 - **An `inferred` flag on each value, not one list of guesses.** The model has to decide for every field, right after writing the value. The form shows those fields as "Estimated", and the mark goes away when the visitor changes the value. Two exceptions: the job's name is only a label, and the two "already using" switches are off unless the text says otherwise.
 - **`null` for a missing model or volume.** Those two decide the whole bill, so a guess there would be an invented number. The boxes stay empty and the form asks. Token counts do get an estimate, because they are the part people can't fill in themselves.
-- **The code does the arithmetic.** The model returns `{ count: 1500, per: "day", callsEach: 1 }` and our code turns that into 45,000 a month. Copying a number and its unit is easier to get right than multiplying.
-- **"Nightly" is a schedule, not a rate.** "A nightly job that tags 200k tickets" could mean 200k a night or 200k in total. We read it as 200k a month and mark it as an estimate, because the other reading would make the savings 30 times bigger on a guess.
+- **The model copies words, the code interprets them.** `model.words` and `periodWords` hold the exact words from the text. If no words name a model, the code ignores the id. If the text names one model for several jobs, the code uses it for all of them and marks the added ones as estimates.
+- **The code does the arithmetic.** The model returns `{ count: 1500, per: "day", callsEach: 1 }` and our code turns that into 45,000 a month.
+- **"Nightly" is a schedule, not a rate.** "A nightly job that tags 200k tickets" could mean 200k a night or 200k in total. The code reads it as 200k a month and marks it as an estimate, because the other reading would make the savings 30 times bigger on a guess.
 - **Starting sizes for each task.** They are our own rough figures. Giving them in the prompt should keep estimates steady between runs, and the visitor sees them marked.
 - **Text is data.** The prompt says to ignore instructions in the description. The real protection is the schema: whatever someone types, the worst result is wrong numbers in a form they check before anything is priced.
+
+## What I tried that didn't work
+
+I tested with `npm run eval:intake`, which sends short descriptions with known answers to the real model. It started with 7 and grew to 10 as problems turned up.
+
+1. **Sending the full schema.** Gemini rejected every request: "too many states for serving". The number ranges and list limit were the cause. They are now left out of the request, and Zod still enforces them on the reply.
+2. **Explaining "nightly" in the prompt.** The model still read the brief's own example as 200k tickets *every* night, 6 million a month, in three runs out of three.
+3. **More examples in the prompt.** That fixed the brief's example but broke others. "Our hourly cron extracts fields from 5,000 invoices" became 3.6 million a month, and wasn't marked as a guess. "Every night" was sometimes ignored. Asking for the exact words and deciding in code fixed both.
+4. **"Never guess a provider."** For "An AI coding assistant for our 30 engineers" the model still picked GPT-4o once and Claude Sonnet once in three runs. Asking it to copy the words that name the model fixed that, but then the second job in the brief's example lost its model, so the code now shares a model when only one is named.
+
+**Where it ended up:** 30 calls over three runs with the final version. Google's free tier failed 5 of them (overloaded or too slow), and those visitors would get the manual form. Of the 25 replies, 22 matched every expected value. Two read "weekly digest job, summarises 20,000 articles" as one request a month, marked as an estimate. One marked a stated number as an estimate. It's a small test set that I also tuned on, so expect real descriptions to do somewhat worse. That's why the form is always shown for review.
