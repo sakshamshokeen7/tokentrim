@@ -1,4 +1,4 @@
-import { blankDraft, MAX_LINES, nextLineId, readSavedDraft, type LineDraft } from "./draft";
+import { blankDraft, editDraft, MAX_LINES, nextLineId, readSavedDraft, type LineDraft } from "./draft";
 
 const STORAGE_KEY = "tokentrim.workload.v1";
 
@@ -50,7 +50,7 @@ export const workloadStore = {
   getServerSnapshot: () => INITIAL,
 
   update(id: string, patch: Partial<LineDraft>) {
-    write(workloadStore.getSnapshot().map((d) => (d.id === id ? { ...d, ...patch } : d)));
+    write(workloadStore.getSnapshot().map((d) => (d.id === id ? editDraft(d, patch) : d)));
   },
 
   /** Adds an empty line and returns its id. */
@@ -66,7 +66,7 @@ export const workloadStore = {
     write(rest.length > 0 ? rest : INITIAL);
   },
 
-  /** Replaces the whole form: with the example, or with the workload from a shared report. */
+  /** Replaces the whole form: with the example, a described workload, or the workload from a shared report. */
   replace(lines: LineDraft[]) {
     write(lines.length > 0 ? lines.slice(0, MAX_LINES) : INITIAL);
   },

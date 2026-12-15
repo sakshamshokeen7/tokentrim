@@ -3,22 +3,36 @@ import type { ReactNode } from "react";
 export const controlClass =
   "mt-1.5 block h-11 w-full rounded-md border border-field bg-surface px-3 text-base aria-invalid:border-2 aria-invalid:border-error";
 
+/** Marks a value the intake guessed. Sits inside the label so screen readers say it too. */
+export function Estimated() {
+  return (
+    <>
+      {/* A space rather than a margin, so the tag isn't indented when it wraps. */}{" "}
+      <span className="inline-block rounded-sm bg-tape px-1.5 align-[0.08em] text-xs leading-5 font-semibold text-[#17202a]">
+        Estimated
+      </span>
+    </>
+  );
+}
+
 interface FieldProps {
   id: string;
   label: string;
+  estimated?: boolean;
   hint?: string;
   error?: string;
   children: (describedBy: string | undefined) => ReactNode;
 }
 
 /** Label, control, then either the hint or what to fix. */
-export function Field({ id, label, hint, error, children }: FieldProps) {
+export function Field({ id, label, estimated, hint, error, children }: FieldProps) {
   const note = error ?? hint;
   const noteId = `${id}-note`;
   return (
     <div>
       <label htmlFor={id} className="font-medium">
         {label}
+        {estimated && <Estimated />}
       </label>
       {children(note ? noteId : undefined)}
       {note && (
@@ -33,6 +47,7 @@ export function Field({ id, label, hint, error, children }: FieldProps) {
 interface TextFieldProps {
   id: string;
   label: string;
+  estimated?: boolean;
   value: string;
   onChange: (value: string) => void;
   hint?: string;
@@ -45,6 +60,7 @@ interface TextFieldProps {
 export function TextField({
   id,
   label,
+  estimated,
   value,
   onChange,
   hint,
@@ -54,7 +70,7 @@ export function TextField({
   autoComplete = "off",
 }: TextFieldProps) {
   return (
-    <Field id={id} label={label} hint={hint} error={error}>
+    <Field id={id} label={label} estimated={estimated} hint={hint} error={error}>
       {(describedBy) => (
         <input
           id={id}
@@ -76,17 +92,19 @@ export function TextField({
 interface PercentFieldProps {
   id: string;
   label: string;
+  estimated?: boolean;
   hint: string;
   value: number;
   onChange: (value: number) => void;
 }
 
-export function PercentField({ id, label, hint, value, onChange }: PercentFieldProps) {
+export function PercentField({ id, label, estimated, hint, value, onChange }: PercentFieldProps) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-4">
         <label htmlFor={id} className="font-medium">
           {label}
+          {estimated && <Estimated />}
         </label>
         <output htmlFor={id} className="font-narrow text-lg font-bold">
           {value}%

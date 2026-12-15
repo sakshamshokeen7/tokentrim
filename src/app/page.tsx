@@ -1,9 +1,11 @@
 import { Calculator } from "@/components/calculator";
+import { Intake } from "@/components/intake";
 import { LoadExample } from "@/components/load-example";
 import { SiteHeader } from "@/components/site-header";
 import { TapeBar } from "@/components/tape-bar";
 import { analyzeWorkload } from "@/lib/engine";
 import { formatUsd } from "@/lib/format";
+import { intakeKey } from "@/lib/intake/enabled";
 import { EXAMPLE_DRAFTS, parseDraft } from "@/lib/workload/draft";
 
 const exampleLines = EXAMPLE_DRAFTS.map(parseDraft).flatMap((r) => (r.ok ? [r.line] : []));
@@ -42,6 +44,7 @@ export default function Home() {
           </div>
         </section>
 
+        {intakeKey() && <Intake />}
         <Calculator />
       </main>
     </>

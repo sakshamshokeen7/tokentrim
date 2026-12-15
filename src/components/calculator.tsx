@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } f
 import { PRICES_CHECKED } from "@/lib/catalog";
 import type { ReportResult, WorkloadLine } from "@/lib/engine";
 import { reportSaver, type ReportSaver } from "@/lib/reports/saver";
-import { MAX_LINES, parseDraft, REQUIRED_FIELDS } from "@/lib/workload/draft";
+import { draftsKey, MAX_LINES, parseDraft, REQUIRED_FIELDS } from "@/lib/workload/draft";
 import { workloadStore } from "@/lib/workload/store";
 import { LineEditor } from "./line-editor";
 
@@ -57,7 +57,7 @@ export function Calculator() {
 
   const parsed = drafts.map(parseDraft);
   const invalidCount = parsed.filter((p) => !p.ok).length;
-  const formKey = JSON.stringify(drafts);
+  const formKey = draftsKey(drafts);
 
   useEffect(() => {
     if (!estimate) return;

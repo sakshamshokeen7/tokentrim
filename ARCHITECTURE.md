@@ -16,7 +16,7 @@ flowchart LR
 
   subgraph Vercel["Vercel: Next.js App Router"]
     INTAKE["POST /api/intake"]
-    FLAG{"AI_INTAKE_ENABLED?"}
+    FLAG{"key set and<br/>intake enabled?"}
     REPORTS["POST /api/reports"]
     LEADS["POST /api/leads"]
     RPAGE["/r/[id]<br/>server-rendered, per-report meta tags"]
@@ -26,22 +26,17 @@ flowchart LR
     REPORTS --> ENG2
   end
 
-  subgraph Redis["Upstash Redis"]
-    RL[("Rate limits<br/>5/min, 20/day per IP")]
-    PC[("Prompt cache<br/>24h, key = hash of normalised text")]
-    SPEND[("Daily spend counter<br/>$2/day cap")]
-  end
-
-  LLM[["LLM provider<br/>gpt-4o-mini or gemini, JSON Schema output"]]
-  DB[("Supabase Postgres<br/>reports | leads")]
+  LLM[["OpenAI<br/>GPT-6 Luna, JSON Schema output"]]
+  DB[("Supabase Postgres<br/>reports | leads | quotas")]
   MAIL[["Resend"]]
 
   UI -- "plain-English text" --> INTAKE
-  FLAG -- "off" --> FALLBACK["{ ok:false, reason } → manual form"]
-  FLAG -- "on" --> RL --> PC
-  PC -- "hit" --> UI
-  PC -- "miss" --> SPEND -- "reserve worst case" --> LLM
-  LLM -- "usage → reconcile" --> SPEND
+  FLAG -- "no" --> FALLBACK["{ ok: false, error } → manual form"]
+  FLAG -- "yes" --> CAPS{"IP limits and<br/>daily budget OK?"}
+  CAPS <-- "take_quota: count, reserve worst case, settle" --> DB
+  CAPS -- "no" --> FALLBACK
+  CAPS -- "yes" --> LLM
+  LLM -- "valid" --> UI
   LLM -- "timeout / invalid / error" --> FALLBACK
   FALLBACK --> UI
 
@@ -55,17 +50,17 @@ flowchart LR
 
 ## 2. Data flow: plain-English input to final report
 
-1. **Describe.** The visitor types something like *"We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets."* The client blocks anything over 2,000 characters before sending.
-2. **`POST /api/intake`** runs its guards cheapest-first and stops at the first one that fails:
-   1. `AI_INTAKE_ENABLED` is false → `{ ok: false, reason: "ai_disabled" }`.
-   2. Zod check on the body (string, 1–2,000 chars).
-   3. Upstash sliding-window rate limit per IP: 5/min and 20/day.
-   4. 24-hour Redis cache keyed by the hash of the normalised text (lower-cased, whitespace collapsed). A hit returns the earlier result without calling the LLM.
-   5. Daily spend cap, two-phase. Before the call, reserve the worst-case cost (2,000 chars of input + `max_tokens` of output at the model's price) with an atomic increment. If that would push the day's total past $2, release the reservation and return `reason: "daily_ai_budget"`. After the call, replace the reservation with the real cost from the response's `usage`.
-   6. The LLM call itself: `temperature: 0`, strict JSON Schema output, `max_tokens` about 800, 10-second timeout, no retries.
-   7. Zod validation of the output, then normalisation: the model id must exist in the catalog, numbers are clamped to sane ranges, shares to 0–1.
-3. **Response.** `{ ok: true, lines, assumptions }`, where every field is `{ value, inferred }` so the UI can badge the values the LLM guessed. Any failure (flag off, cap hit, timeout, provider error, invalid JSON, schema mismatch) returns `{ ok: false, reason }`, and the UI opens the manual form with a plain message. The calculator never depends on the AI.
-4. **Review.** The extracted lines fill the same form the manual path uses. Nothing is costed until the user clicks **Calculate**.
+1. **Describe.** The visitor types something like *"We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets."* The box stops at 2,000 characters. It is only on the page when the intake has a key and isn't switched off.
+2. **`POST /api/intake`** checks these in order and stops at the first one that fails:
+   1. `OPENAI_API_KEY` is set, `AI_INTAKE_ENABLED` isn't `false`, and there is a shared counter store.
+   2. The body is small enough and passes Zod (text of 1 to 2,000 characters).
+   3. The per-IP limits: 5 a minute and 20 a day.
+   4. The daily budget. Before the call it reserves the most that call could cost (every byte of the prompt, schema and text counted as a token, plus the full output limit, under $0.003). If that would take the day past $2, the LLM isn't called. After the call the reservation is swapped for the real cost from the response's `usage`. If the cost is unknown, as after a timeout, the full reservation stays.
+   5. One call to GPT-6 Luna: strict JSON Schema output, reasoning off, at most 1,600 output tokens, 10-second timeout, no retries.
+   6. Zod checks the reply against the same schema, and the model has to be one in our catalog.
+   7. Plain code converts it to form lines: "1,500 a day" becomes 45,000 a month here, not in the LLM.
+3. **Response.** `{ ok: true, lines }`, where each line lists which of its values were `estimated`. Any failure returns `{ ok: false, error }` with a message that points to the form, which works without the AI.
+4. **Review.** The lines fill the same form the manual path uses. Guessed values are marked "Estimated" until the visitor changes them. A model or volume the text didn't mention stays empty, because those two decide the bill. Nothing is costed until the visitor presses **Calculate savings**.
 5. **Calculate in the browser.** The engine is pure TypeScript with no I/O, so results are instant. It and the results view are downloaded when the visitor first touches the form, not with the page, which keeps the page fast to start on a phone. Form state is saved to `localStorage` on every change and survives reloads.
 6. **Results.** Headline numbers, a per-line breakdown with a one-sentence reason, the top three options per line, a chart of what each lever contributes, and either the Meterline call offer (savings over $1,000/month) or an honest "you're already efficient" message with a price-drop alert signup (under $50/month).
 7. **Share, email or call → `POST /api/reports`**, called lazily, only on the first Share click, email submit or call request. All three share one saver per estimate, so using more than one still stores a single report. The server re-validates the lines with the Zod schema, ignores any numbers the browser sends, re-runs the engine, and stores the inputs, a snapshot of the result and the pricing version. Saves are limited to 20 per IP per hour by a counter in Postgres (`take_quota`, see §4). If the counter is down the save goes through, because a stray row costs less than a broken share button. It returns a short unguessable id.
@@ -159,19 +154,20 @@ create table leads (
 |---|---|---|
 | 1 | **Name: TokenTrim** | Says what it does (cut the token bill) in two syllables; works as a URL and a hashtag. |
 | 2 | **Supabase Postgres, `reports` and `leads` fully separate; reports created lazily** | Real Postgres with a dashboard for looking at leads. Keeping PII in its own table makes the public page safe by construction. Creating the report only on Share, email or a call request avoids a database row for every Calculate click, and the form state lives in `localStorage` until then. |
-| 3 | **LLM intake: gpt-4o-mini by default, Gemini via env; strict JSON Schema; 6 guards** | A small, cheap model is enough for extraction. Strict schema output plus Zod validation means invalid data never reaches the form. The guards are listed in §2 and §6. |
+| 3 | **LLM intake: GPT-6 Luna, strict JSON Schema, guards that fail closed** | A small, cheap model should be enough for extraction, and one Zod schema both shapes the request and checks the reply, so invalid data never reaches the form. If the counters are down the intake stops rather than spend uncounted money. The prompt and the reasoning are in `PROMPTS.md`. |
 | 4 | **Leads: save first, email second** | Losing a lead because the email provider failed would be the worst failure for a lead-gen tool. The Resend call is wrapped in `try/catch` after the insert. |
 | 5 | **Workload line schema** | `provider`, `modelId`, `requestsPerMonth`, `avgInputTokens`, `avgOutputTokens`, `taskType`, `qualityNeed`, `repeatedPrefixShare`, `batchableShare`, plus optional `alreadyUsingCache` and `alreadyUsingBatch` (default `false`), so teams already using caching or batch aren't shown savings they already have. |
 | 6 | **Deterministic cost engine with a fixed lever order** | See §3. |
 
 ## 6. Keeping LLM cost and latency bounded
 
-- One LLM call per intake, only on an explicit submit (never while typing). Input is capped at 2,000 characters and output at about 800 tokens, so the worst-case cost of a single call is known in advance.
-- Per-IP limits (5/min, 20/day) and the 24-hour prompt cache keep repeat and scripted traffic off the model.
-- **Daily cap of $2**, below the brief's $5 limit, enforced with the reserve-then-reconcile counter in Redis. The provider-side spend limit on the API key is a second line of defence.
-- **When the cap is hit:** `/api/intake` returns `reason: "daily_ai_budget"` without calling the LLM, and the UI says the AI helper is resting for today and opens the manual form. Everything else (calculation, sharing, email) keeps working.
-- 10-second timeout and no retries on the user's path; the fallback is always the manual form.
-- `AI_INTAKE_ENABLED=false` turns the feature off entirely.
+- One LLM call per intake, only when the visitor presses the button. Input is capped at 2,000 characters and output at 1,600 tokens, so the worst case is known before the call.
+- Each IP gets 5 calls a minute and 20 a day.
+- **Daily cap of $2**, below the brief's $5 limit, kept by the reserve-then-settle counter in Postgres. The check and the addition are one SQL statement, so simultaneous requests can't slip past it together. The day is a UTC date, so even spending two days' budget around midnight stays under $5 in any 24 hours. A spend limit on the OpenAI project is a second line of defence.
+- **When the cap is hit:** `/api/intake` answers 503 without calling the LLM, and the page says we've read as many descriptions as we can today and points to the form. Calculating, sharing and saving keep working.
+- **If the counters can't be reached,** the intake refuses. Saving a report does the opposite and goes ahead, because that costs nothing.
+- 10-second timeout and no retries.
+- `AI_INTAKE_ENABLED=false` turns the feature off after a redeploy.
 
 ## 7. Why this stack
 
@@ -182,7 +178,7 @@ create table leads (
 | **Hand-drawn SVG chart** | One lever chart doesn't justify a charting library. | Recharts. |
 | **Zod** | One schema validates the API body and the LLM output, and a compile-time check keeps it in step with the `WorkloadLine` type. The form checks the same limits by hand. Keeping Zod out of the browser, and loading the engine on first use, cut the page's own JavaScript from 145 KB to 29 KB (minified) and lifted the local mobile Lighthouse score from about 89 to about 93. | — |
 | **Supabase Postgres** | Real Postgres, free tier, easy to inspect leads. | Neon with Drizzle would work equally well. |
-| **Upstash Redis** | Rate limiting, the prompt cache and the spend counter all need shared state that survives across serverless instances. | An in-memory limiter doesn't work on serverless. |
+| **Postgres for rate limits and the spend cap** | Counters have to be shared between serverless instances, and the database already is. One small SQL function does it, with no extra account or key. | Upstash Redis: faster, and worth it at higher traffic. An in-memory counter doesn't work on serverless. |
 | **Resend** | Simplest API and a free tier. Needs a verified domain to email arbitrary addresses, so it stays off until one is set up; the code path is built and tested, and turning it on is two environment variables. | Postmark; SES (its sandbox only sends to verified recipients). |
 | **Vitest** | Fast and TypeScript-native. | Jest. |
 
@@ -203,8 +199,9 @@ src/
     reports/   id, request schema, storage (Supabase or in-memory), loader shared by page and OG image
     leads/     form options, request schema, storage with the per-IP count, Resend mailer
     supabase.ts  REST helper: secret-key headers, no caching, 5-second timeout
-    intake/    schema, prompt, LLM client, normalisation
+    intake/    schema, prompt, OpenAI call, daily budget
     guard/     IP hashing, quota counters
+scripts/eval-intake.ts            runs the real prompt on descriptions with known answers
 scripts/gen-docs.ts               writes PRICING_SOURCES.md and MODEL_TIERS.md from the catalog
 .github/workflows/ci.yml          lint, type-check, tests, generated-docs check
 ```
@@ -215,7 +212,7 @@ Prices exist in exactly one place, `src/lib/catalog/models.ts`. `PRICING_SOURCES
 
 10,000 reports a day is about 0.12 per second, so raw throughput is not the problem. Cost and third-party quotas are:
 
-- **LLM:** if half the visitors use intake, that's 5,000 calls a day. At gpt-4o-mini prices (about 1,000 input and 500 output tokens per call) that is about $2.25 a day, right at the cap. Raise the cap to match, keep the 24-hour prompt cache, and alert on the spend counter.
+- **LLM:** if half the visitors use the intake, that's 5,000 calls a day. At GPT-6 Luna prices, with about 2,000 input and 500 output tokens a call, that is about $2.25 a day, just over the cap. Raise the cap to match, cache repeated descriptions, and alert on the spend counter.
 - **Email:** Resend's free tier is 100 emails a day. Move to a paid plan and send from a queue (Upstash QStash or Vercel Queues) instead of inline.
 - **Database:** use Supabase's connection pooler for serverless functions and add an index on `reports(created_at)`. 10,000 rows a day is small for Postgres.
 - **Public pages and OG images** never change once created, so cache them at the CDN with a long `s-maxage`. Most share traffic then never reaches the database.

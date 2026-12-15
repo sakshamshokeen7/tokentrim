@@ -2,6 +2,19 @@ import { getModel, TASK_TYPES } from "../catalog";
 import { QUALITY_NEEDS, WORKLOAD_LIMITS, type WorkloadLine } from "../engine/types";
 import { formatCount } from "../format";
 
+/** Fields the plain-English intake can fill with a guess. */
+export const ESTIMATED_FIELDS = [
+  "modelId",
+  "requests",
+  "inputTokens",
+  "outputTokens",
+  "taskType",
+  "qualityNeed",
+  "repeatedPercent",
+  "batchablePercent",
+] as const;
+export type EstimatedField = (typeof ESTIMATED_FIELDS)[number];
+
 /**
  * A workload line as it sits in the form. Numbers stay as typed ("40k", "", "abc")
  * until the user asks for a calculation, so half-finished input survives a reload.
@@ -19,6 +32,8 @@ export interface LineDraft {
   batchablePercent: number;
   alreadyUsingCache: boolean;
   alreadyUsingBatch: boolean;
+  /** Values the intake guessed and the visitor hasn't changed yet. */
+  estimated?: EstimatedField[];
 }
 
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
@@ -51,6 +66,8 @@ export function readSavedDraft(value: unknown): LineDraft | undefined {
   )
     return undefined;
 
+  const estimated = Array.isArray(v.estimated) ? ESTIMATED_FIELDS.filter((f) => (v.estimated as unknown[]).includes(f)) : [];
+
   return {
     id: v.id,
     label: v.label,
@@ -65,7 +82,20 @@ export function readSavedDraft(value: unknown): LineDraft | undefined {
     batchablePercent: v.batchablePercent,
     alreadyUsingCache: v.alreadyUsingCache,
     alreadyUsingBatch: v.alreadyUsingBatch,
+    ...(estimated.length > 0 && { estimated }),
   };
+}
+
+/** Applies an edit. A value the visitor has changed is no longer our estimate. */
+export function editDraft(draft: LineDraft, patch: Partial<LineDraft>): LineDraft {
+  const next = { ...draft, ...patch };
+  if (draft.estimated) next.estimated = draft.estimated.filter((field) => !(field in patch));
+  return next;
+}
+
+/** The workload itself, for spotting changes. Leaves out which values are estimates. */
+export function draftsKey(drafts: LineDraft[]): string {
+  return JSON.stringify(drafts, (key, value: unknown) => (key === "estimated" ? undefined : value));
 }
 
 export const MAX_LINES = 10;

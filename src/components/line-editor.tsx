@@ -1,9 +1,9 @@
 import { MODELS, PROVIDER_INFO, PROVIDERS, TASK_TYPES, type TaskType } from "@/lib/catalog";
 import { QUALITY_NEEDS } from "@/lib/engine";
 import { formatCount } from "@/lib/format";
-import { parseCount, type DraftErrors, type LineDraft } from "@/lib/workload/draft";
+import { parseCount, type DraftErrors, type EstimatedField, type LineDraft } from "@/lib/workload/draft";
 import { QUALITY_LABELS, TASK_LABELS } from "@/lib/workload/labels";
-import { Checkbox, controlClass, Field, PercentField, TextField } from "./fields";
+import { Checkbox, controlClass, Estimated, Field, PercentField, TextField } from "./fields";
 
 interface LineEditorProps {
   draft: LineDraft;
@@ -23,6 +23,7 @@ function repeatedHint(draft: LineDraft): string {
 
 export function LineEditor({ draft, position, errors, onChange, onRemove }: LineEditorProps) {
   const id = (field: string) => `${draft.id}-${field}`;
+  const guessed = (field: EstimatedField) => draft.estimated?.includes(field) ?? false;
   const title = draft.label.trim() || `Workload ${position}`;
 
   return (
@@ -45,7 +46,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
       </div>
 
       <div className="mt-4 grid gap-x-6 gap-y-5 sm:grid-cols-2">
-        <Field id={id("modelId")} label="Model you use today" error={errors.modelId}>
+        <Field id={id("modelId")} label="Model you use today" estimated={guessed("modelId")} error={errors.modelId}>
           {(describedBy) => (
             <select
               id={id("modelId")}
@@ -71,7 +72,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
           )}
         </Field>
 
-        <Field id={id("taskType")} label="What it does">
+        <Field id={id("taskType")} label="What it does" estimated={guessed("taskType")}>
           {() => (
             <select
               id={id("taskType")}
@@ -93,6 +94,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
         <TextField
           id={id("requests")}
           label="Requests a month"
+          estimated={guessed("requests")}
           placeholder="40k"
           value={draft.requests}
           error={errors.requests}
@@ -101,6 +103,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
         <TextField
           id={id("inputTokens")}
           label="Prompt tokens"
+          estimated={guessed("inputTokens")}
           placeholder="3,000"
           hint="Average per request. 750 words is about 1,000 tokens."
           value={draft.inputTokens}
@@ -110,6 +113,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
         <TextField
           id={id("outputTokens")}
           label="Response tokens"
+          estimated={guessed("outputTokens")}
           placeholder="400"
           hint="Average per request, including any reasoning tokens."
           value={draft.outputTokens}
@@ -119,7 +123,10 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
       </div>
 
       <fieldset className="mt-6">
-        <legend className="font-medium">How good does the model need to be?</legend>
+        <legend className="font-medium">
+          How good does the model need to be?
+          {guessed("qualityNeed") && <Estimated />}
+        </legend>
         <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
           {QUALITY_NEEDS.map((need) => (
             <label
@@ -145,6 +152,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
           <PercentField
             id={id("repeatedPercent")}
             label="Share of the prompt that repeats"
+            estimated={guessed("repeatedPercent")}
             hint={repeatedHint(draft)}
             value={draft.repeatedPercent}
             onChange={(repeatedPercent) => onChange({ repeatedPercent })}
@@ -160,6 +168,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
           <PercentField
             id={id("batchablePercent")}
             label="Requests that can wait a day"
+            estimated={guessed("batchablePercent")}
             hint="Nightly jobs and backfills, not live users."
             value={draft.batchablePercent}
             onChange={(batchablePercent) => onChange({ batchablePercent })}
