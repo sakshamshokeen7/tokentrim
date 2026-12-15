@@ -41,16 +41,16 @@ Tokens
   code 4000 in, 1000 out
   rag 5000 in, 400 out
   agentic 12000 in, 800 out
-- A "long system prompt" with no number adds about 2000 to promptTokens.
+- repeatedTokens is the part of promptTokens that is identical in every request: the system prompt, fixed instructions or a shared document. Use 0 if the text mentions nothing like that.
+- A "long system prompt" with no number is about 2000 tokens. Add it to promptTokens and to repeatedTokens.
 
 Quality
 - must_stay_frontier: the text says quality can't drop or only the best model will do.
 - cheapest_that_works: simple, high-volume work such as tagging or routing, or the text says cost matters most.
 - good_enough: anything else.
 
-Percentages, from 0 to 100
-- repeatedPercent is the share of each prompt that is identical in every request, such as the system prompt. Use 0 if nothing suggests a fixed part.
-- canWaitPercent is the share of requests that could wait up to 24 hours. Nightly jobs and backfills are 100. Anything a person is waiting for is 0.
+Waiting
+- canWaitPercent, from 0 to 100, is the share of requests that could wait up to 24 hours. Nightly jobs and backfills are 100. Anything a person is waiting for is 0.
 
 usesPromptCaching and usesBatchApi are true only if the text says the team already uses them.
 
@@ -230,6 +230,23 @@ Generated from the Zod schema that also checks the reply. The number ranges and 
             ],
             "additionalProperties": false
           },
+          "repeatedTokens": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "number"
+              },
+              "inferred": {
+                "type": "boolean",
+                "description": "false only if the text says this, true if you worked it out or guessed"
+              }
+            },
+            "required": [
+              "value",
+              "inferred"
+            ],
+            "additionalProperties": false
+          },
           "responseTokens": {
             "type": "object",
             "properties": {
@@ -294,23 +311,6 @@ Generated from the Zod schema that also checks the reply. The number ranges and 
             ],
             "additionalProperties": false
           },
-          "repeatedPercent": {
-            "type": "object",
-            "properties": {
-              "value": {
-                "type": "number"
-              },
-              "inferred": {
-                "type": "boolean",
-                "description": "false only if the text says this, true if you worked it out or guessed"
-              }
-            },
-            "required": [
-              "value",
-              "inferred"
-            ],
-            "additionalProperties": false
-          },
           "canWaitPercent": {
             "type": "object",
             "properties": {
@@ -340,10 +340,10 @@ Generated from the Zod schema that also checks the reply. The number ranges and 
           "model",
           "requests",
           "promptTokens",
+          "repeatedTokens",
           "responseTokens",
           "task",
           "quality",
-          "repeatedPercent",
           "canWaitPercent",
           "usesPromptCaching",
           "usesBatchApi"
@@ -363,19 +363,22 @@ Generated from the Zod schema that also checks the reply. The number ranges and 
 
 - **An `inferred` flag on each value, not one list of guesses.** The model has to decide for every field, right after writing the value. The form shows those fields as "Estimated", and the mark goes away when the visitor changes the value. Two exceptions: the job's name is only a label, and the two "already using" switches are off unless the text says otherwise.
 - **`null` for a missing model or volume.** Those two decide the whole bill, so a guess there would be an invented number. The boxes stay empty and the form asks. Token counts do get an estimate, because they are the part people can't fill in themselves.
-- **The model copies words, the code interprets them.** `model.words` and `periodWords` hold the exact words from the text. If no words name a model, the code ignores the id. If the text names one model for several jobs, the code uses it for all of them and marks the added ones as estimates.
-- **The code does the arithmetic.** The model returns `{ count: 1500, per: "day", callsEach: 1 }` and our code turns that into 45,000 a month.
+- **The model copies words, the code interprets them.** `model.words` and `periodWords` hold the exact words from the text. If no words name a model, the code ignores the id. If the period words aren't really in the text, the code doesn't trust the period. If the text names one model for several jobs, the code uses it for all of them and marks the added ones as estimates.
+- **The code does the arithmetic.** The model returns `{ count: 1500, per: "day", callsEach: 1 }` and our code turns that into 45,000 a month. The repeated share works the same way: the model gives the number of repeated tokens, and the code divides.
 - **"Nightly" is a schedule, not a rate.** "A nightly job that tags 200k tickets" could mean 200k a night or 200k in total. The code reads it as 200k a month and marks it as an estimate, because the other reading would make the savings 30 times bigger on a guess.
 - **Starting sizes for each task.** They are our own rough figures. Giving them in the prompt should keep estimates steady between runs, and the visitor sees them marked.
 - **Text is data.** The prompt says to ignore instructions in the description. The real protection is the schema: whatever someone types, the worst result is wrong numbers in a form they check before anything is priced.
 
 ## What I tried that didn't work
 
-I tested with `npm run eval:intake`, which sends short descriptions with known answers to the real model. It started with 7 and grew to 10 as problems turned up.
+I tested with `npm run eval:intake`, which sends short descriptions with known answers to the real model. It started with 7 and grew to 11 as problems turned up.
 
 1. **Sending the full schema.** Gemini rejected every request: "too many states for serving". The number ranges and list limit were the cause. They are now left out of the request, and Zod still enforces them on the reply.
 2. **Explaining "nightly" in the prompt.** The model still read the brief's own example as 200k tickets *every* night, 6 million a month, in three runs out of three.
 3. **More examples in the prompt.** That fixed the brief's example but broke others. "Our hourly cron extracts fields from 5,000 invoices" became 3.6 million a month, and wasn't marked as a guess. "Every night" was sometimes ignored. Asking for the exact words and deciding in code fixed both.
 4. **"Never guess a provider."** For "An AI coding assistant for our 30 engineers" the model still picked GPT-4o once and Claude Sonnet once in three runs. Asking it to copy the words that name the model fixed that, but then the second job in the brief's example lost its model, so the code now shares a model when only one is named.
 
-**Where it ended up:** 30 calls over three runs with the final version. Google's free tier failed 5 of them (overloaded or too slow), and those visitors would get the manual form. Of the 25 replies, 22 matched every expected value. Two read "weekly digest job, summarises 20,000 articles" as one request a month, marked as an estimate. One marked a stated number as an estimate. It's a small test set that I also tuned on, so expect real descriptions to do somewhat worse. That's why the form is always shown for review.
+5. **Asking for the repeated share as a percentage.** On the live site, the brief's "long system prompt" came back as 0% repeated in two calls out of two, after giving 50% on my machine. That hides the caching savings. The model now gives a token count, which it fills in the same way as the prompt size, and the code works out the share.
+6. **Trusting the copied words.** For "Our hourly cron extracts fields from 5,000 invoices" the model wrote "per hour" instead of copying "hourly" in 4 replies out of 12, which brought back the 3.6 million. The code now checks that the words are in the text.
+
+**Where it ended up:** with the final version, 33 calls over three runs all matched every expected value. That's a small test set which I also tuned on, so expect real descriptions to do somewhat worse, and the form is always shown for review. Google's free tier is the less reliable part: in an earlier set of 30 calls, 5 were turned away as overloaded or took too long. Those visitors get the manual form.

@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     return error(503, "Too many people are using this right now. Try again in a minute, or fill in the form below.");
   }
   if (!result.extraction) return error(502, "We couldn't read that description. Try again, or fill in the form below.");
-  const lines = toDrafts(result.extraction);
+  const lines = toDrafts(result.extraction, text);
   if (lines.length === 0) {
     return error(422, "We couldn't find an LLM workload in that. Say what it does, which model it uses and how often it runs.");
   }

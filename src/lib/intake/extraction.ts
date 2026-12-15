@@ -37,10 +37,10 @@ export const extractionSchema = z.object({
           inferred,
         }),
         promptTokens: z.object({ value: count, inferred }),
+        repeatedTokens: z.object({ value: count, inferred }),
         responseTokens: z.object({ value: count, inferred }),
         task: z.object({ value: z.enum(TASK_TYPES), inferred }),
         quality: z.object({ value: z.enum(QUALITY_NEEDS), inferred }),
-        repeatedPercent: z.object({ value: percent, inferred }),
         canWaitPercent: z.object({ value: percent, inferred }),
         usesPromptCaching: z.boolean(),
         usesBatchApi: z.boolean(),
@@ -70,11 +70,20 @@ const SCHEDULE_ONLY = /^\s*(an? |our |the )?(hourly|nightly|weekly)\b/i;
 
 /** The sliders move in steps of five. */
 const toStep = (n: number) => Math.round(n / 5) * 5;
+/** The share of each prompt that repeats, worked out here so it always agrees with the token counts. */
+const repeatedPercent = (repeated: number, prompt: number) =>
+  prompt > 0 ? toStep(Math.min(1, repeated / prompt) * 100) : 0;
 /** Zero means "not given": leave the box empty so the form asks for it. */
 const toText = (n: number) => (Math.round(n) > 0 ? formatCount(Math.round(n)) : "");
 
-/** Turns a checked reply into form lines, noting which values the visitor should look at. */
-export function toDrafts({ workloads }: Extraction): LineDraft[] {
+/** True if the LLM really copied these words from the text. Sometimes it rewrites "hourly" as "per hour". */
+function isQuoted(words: string | null, text: string): boolean {
+  const plain = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  return words !== null && plain(words) !== "" && plain(text).includes(plain(words));
+}
+
+/** Turns a checked reply to `text` into form lines, noting which values the visitor should look at. */
+export function toDrafts({ workloads }: Extraction, text: string): LineDraft[] {
   // No words naming a model means the id is made up.
   const named = workloads.map((w) => (w.model.words && w.model.id) || "");
   // "A support bot on GPT-4o and a nightly tagging job": the one model named probably does both.
@@ -83,7 +92,9 @@ export function toDrafts({ workloads }: Extraction): LineDraft[] {
 
   return workloads.map((w, i) => {
     // Without a clear period, assume a month: the cautious reading, and it gets marked as a guess.
-    const per = SCHEDULE_ONLY.test(w.requests.periodWords ?? "") ? null : w.requests.per;
+    const { periodWords } = w.requests;
+    const clear = isQuoted(periodWords, text) && !SCHEDULE_ONLY.test(periodWords ?? "");
+    const per = clear ? w.requests.per : null;
     const perMonth = PER_MONTH[per ?? "month"];
     const modelId = named[i] || shared;
     const requests = toText((w.requests.count ?? 0) * w.requests.callsEach * perMonth);
@@ -97,7 +108,7 @@ export function toDrafts({ workloads }: Extraction): LineDraft[] {
       outputTokens: w.responseTokens.inferred && outputTokens !== "",
       taskType: w.task.inferred,
       qualityNeed: w.quality.inferred,
-      repeatedPercent: w.repeatedPercent.inferred,
+      repeatedPercent: w.repeatedTokens.inferred,
       batchablePercent: w.canWaitPercent.inferred,
     };
 
@@ -110,7 +121,7 @@ export function toDrafts({ workloads }: Extraction): LineDraft[] {
       outputTokens,
       taskType: w.task.value,
       qualityNeed: w.quality.value,
-      repeatedPercent: toStep(w.repeatedPercent.value),
+      repeatedPercent: repeatedPercent(w.repeatedTokens.value, w.promptTokens.value),
       batchablePercent: toStep(w.canWaitPercent.value),
       alreadyUsingCache: w.usesPromptCaching,
       alreadyUsingBatch: w.usesBatchApi,

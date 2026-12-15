@@ -4,7 +4,7 @@ import { POST } from "@/app/api/intake/route";
 import { memoryQuota } from "../guard/quota";
 import { editDraft, parseDraft, readSavedDraft } from "../workload/draft";
 import { DAILY_BUDGET_USD, dailyBudget } from "./budget";
-import { extractionJsonSchema, toDrafts, type Extraction } from "./extraction";
+import { extractionJsonSchema, toDrafts as convert, type Extraction } from "./extraction";
 import { INTAKE_MAX_CHARS } from "./limits";
 import { worstCaseUsd } from "./gemini";
 import { INTAKE_PROMPT } from "./prompt";
@@ -19,12 +19,16 @@ const workload = (changes: Partial<Workload> = {}): Workload => ({
   responseTokens: { value: 300, inferred: true },
   task: { value: "chat", inferred: false },
   quality: { value: "good_enough", inferred: true },
-  repeatedPercent: { value: 57, inferred: true },
+  repeatedTokens: { value: 2000, inferred: true },
   canWaitPercent: { value: 0, inferred: true },
   usesPromptCaching: false,
   usesBatchApi: false,
   ...changes,
 });
+
+/** Reads the reply against a text that contains the words it quotes, unless the test gives another. */
+const toDrafts = (reply: Extraction, text = reply.workloads.map((w) => w.requests.periodWords).join(", ")) =>
+  convert(reply, text);
 
 /** A Gemini reply carrying this text. */
 const reply = (text: string, extra: object = {}) =>
@@ -71,6 +75,21 @@ describe("toDrafts", () => {
     });
     expect(draft.requests).toBe("200,000");
     expect(draft.estimated).toContain("requests");
+  });
+
+  it("doesn't trust a period the text never mentions", () => {
+    const requests = { count: 5_000, periodWords: "per hour", per: "hour", callsEach: 1, inferred: false } as const;
+    const [draft] = toDrafts({ workloads: [workload({ requests })] }, "Our hourly cron reads 5,000 invoices");
+    expect(draft.requests).toBe("5,000");
+    expect(draft.estimated).toContain("requests");
+  });
+
+  it.each([
+    [0, 0],
+    [9_000, 100],
+  ])("keeps the repeated share between 0 and 100%%: %i of 3,500 tokens is %i%%", (value, expected) => {
+    const [draft] = toDrafts({ workloads: [workload({ repeatedTokens: { value, inferred: false } })] });
+    expect(draft.repeatedPercent).toBe(expected);
   });
 
   it("shares the model between jobs only when the text names just one", () => {

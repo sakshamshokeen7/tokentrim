@@ -34,16 +34,16 @@ Tokens
   code 4000 in, 1000 out
   rag 5000 in, 400 out
   agentic 12000 in, 800 out
-- A "long system prompt" with no number adds about 2000 to promptTokens.
+- repeatedTokens is the part of promptTokens that is identical in every request: the system prompt, fixed instructions or a shared document. Use 0 if the text mentions nothing like that.
+- A "long system prompt" with no number is about 2000 tokens. Add it to promptTokens and to repeatedTokens.
 
 Quality
 - must_stay_frontier: the text says quality can't drop or only the best model will do.
 - cheapest_that_works: simple, high-volume work such as tagging or routing, or the text says cost matters most.
 - good_enough: anything else.
 
-Percentages, from 0 to 100
-- repeatedPercent is the share of each prompt that is identical in every request, such as the system prompt. Use 0 if nothing suggests a fixed part.
-- canWaitPercent is the share of requests that could wait up to 24 hours. Nightly jobs and backfills are 100. Anything a person is waiting for is 0.
+Waiting
+- canWaitPercent, from 0 to 100, is the share of requests that could wait up to 24 hours. Nightly jobs and backfills are 100. Anything a person is waiting for is 0.
 
 usesPromptCaching and usesBatchApi are true only if the text says the team already uses them.
 
