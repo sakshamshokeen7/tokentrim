@@ -15,3 +15,8 @@ export function clientIp(headers: Headers): string {
 export function hashIp(ip: string, secret: string): string {
   return createHmac("sha256", secret).update(ip).digest("hex").slice(0, 32);
 }
+
+/** The hash to count this visitor under. */
+export function visitorHash(headers: Headers, env: NodeJS.ProcessEnv = process.env): string {
+  return hashIp(clientIp(headers), env.SUPABASE_SECRET_KEY ?? "local");
+}

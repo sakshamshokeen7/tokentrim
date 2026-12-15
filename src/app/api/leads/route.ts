@@ -1,4 +1,4 @@
-import { clientIp, hashIp } from "@/lib/leads/ip";
+import { visitorHash } from "@/lib/guard/ip";
 import { createLeadSchema } from "@/lib/leads/lead";
 import { getMailer } from "@/lib/leads/mailer";
 import { getLeadStore } from "@/lib/leads/store";
@@ -43,12 +43,12 @@ export async function POST(request: Request) {
   // Only bots see the honeypot field. Tell them it worked and save nothing.
   if (website) return Response.json({ ok: true, emailed: false }, { status: 201 });
 
-  const ipHash = hashIp(clientIp(request.headers), process.env.SUPABASE_SECRET_KEY ?? "local");
+  const ipHash = visitorHash(request.headers);
 
   try {
     const recent = await leads.countSince(ipHash, new Date(Date.now() - HOUR_MS));
     if (recent >= LEADS_PER_HOUR) {
-      return error(429, "You've saved several reports in the last hour. Try again later.", { "Retry-After": "3600" });
+      return error(429, "You've sent this form several times in the last hour. Try again later.", { "Retry-After": "3600" });
     }
     if (!(await reports.get(lead.reportId))) return error(404, "We couldn't find that report. Get a new link and try again.");
     await leads.save({ ...lead, ipHash });

@@ -15,7 +15,7 @@ npm run docs:gen   # regenerate PRICING_SOURCES.md and MODEL_TIERS.md from the c
 
 The calculator works with no setup. Share links need a database:
 
-1. Create a Supabase project and run `supabase/migrations/0001_reports_and_leads.sql` in its SQL editor.
+1. Create a Supabase project and run the files in `supabase/migrations/` in order in its SQL editor.
 2. Copy `.env.example` to `.env.local` and fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (Project Settings → API Keys).
 
 Without them, `npm run dev` keeps shared reports and saved emails in memory until the server restarts, and a production build turns sharing and saving off.

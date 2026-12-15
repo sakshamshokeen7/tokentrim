@@ -68,7 +68,7 @@ flowchart LR
 4. **Review.** The extracted lines fill the same form the manual path uses. Nothing is costed until the user clicks **Calculate**.
 5. **Calculate in the browser.** The engine is pure TypeScript with no I/O, so results are instant. It and the results view are downloaded when the visitor first touches the form, not with the page, which keeps the page fast to start on a phone. Form state is saved to `localStorage` on every change and survives reloads.
 6. **Results.** Headline numbers, a per-line breakdown with a one-sentence reason, the top three options per line, a chart of what each lever contributes, and either the Meterline call offer (savings over $1,000/month) or an honest "you're already efficient" message with a price-drop alert signup (under $50/month).
-7. **Share, email or call → `POST /api/reports`**, called lazily, only on the first Share click, email submit or call request. All three share one saver per estimate, so using more than one still stores a single report. The server re-validates the lines with the Zod schema, ignores any numbers the browser sends, re-runs the engine, and stores the inputs, a snapshot of the result and the pricing version. It returns a short unguessable id.
+7. **Share, email or call → `POST /api/reports`**, called lazily, only on the first Share click, email submit or call request. All three share one saver per estimate, so using more than one still stores a single report. The server re-validates the lines with the Zod schema, ignores any numbers the browser sends, re-runs the engine, and stores the inputs, a snapshot of the result and the pricing version. Saves are limited to 20 per IP per hour by a counter in Postgres (`take_quota`, see §4). If the counter is down the save goes through, because a stray row costs less than a broken share button. It returns a short unguessable id.
 8. **Email → `POST /api/leads`.** The same endpoint takes "save this report" (`intent: save_report`) and, when savings pass $1,000 a month, "book a call with Meterline" (`intent: call`). When the bill is already lean (under $50 a month to save), the save box becomes "tell me when prices drop for my stack" (`intent: price_alert`); the signup is stored, but no alerts are sent yet and the form says so. The call button also appears on shared report pages, so someone who was sent a report can ask for a call too. The body is capped at 4 KB and checked with Zod (email, optional company, role and spend band, each with a length limit). A hidden honeypot field catches simple bots: if it's filled in, the API answers as if it worked and saves nothing. The rate limit is 5 leads per IP per hour, counted in the `leads` table itself by `ip_hash`, so it holds across serverless instances without another service. Then the lead is inserted into Supabase **first**. Only after that is the email sent, inside `try/catch`. If sending fails, the lead is still saved and the user still gets the `/r/[id]` link on screen. Sending is off until `RESEND_API_KEY` and `EMAIL_FROM` are set, because Resend only emails arbitrary addresses from a verified domain and this deployment doesn't have one yet; until then the page says so and shows the link.
 9. **Public page `/r/[id]`.** Server-rendered from the `reports` table. `generateMetadata` writes per-report `og:*` and `twitter:*` tags that point to `/r/[id]/opengraph-image`, which draws the savings figure.
 
@@ -146,6 +146,7 @@ create table leads (
 );
 ```
 
+- **`quotas` holds counters for rate limits.** The `take_quota` function adds to a counter only if that keeps it within the limit, in one statement, so two requests arriving together can't both take the last slot. Only the server's role can run it. The SQL is in `supabase/migrations/0002_quotas.sql`.
 - **IPs are never stored.** `ip_hash` is an HMAC-SHA-256 of the IP keyed with the server secret, enough to count requests from one address but not reversible by trying every IP.
 - **PII is stripped by construction.** `/r/[id]` and its OG image query `reports` only. Email and company live in `leads`, and no public code path reads that table.
 - Row-level security is on, with no public policies. Only server routes, using the secret key (`SUPABASE_SECRET_KEY`), touch the database, through Supabase's REST API with plain `fetch`, so no client library ships. The key never reaches the client bundle. The schema is in `supabase/migrations/`.
@@ -200,10 +201,10 @@ src/
     catalog/   models.ts (prices, source URL, check date), tiers.ts, assumptions.ts
     engine/    types.ts, cost.ts, levers.ts, recommend.ts  (pure, unit-tested)
     reports/   id, request schema, storage (Supabase or in-memory), loader shared by page and OG image
-    leads/     form options, request schema, storage with the per-IP count, IP hashing, Resend mailer
+    leads/     form options, request schema, storage with the per-IP count, Resend mailer
     supabase.ts  REST helper: secret-key headers, no caching, 5-second timeout
     intake/    schema, prompt, LLM client, normalisation
-    guard/     rate limit, spend cap
+    guard/     IP hashing, quota counters
 scripts/gen-docs.ts               writes PRICING_SOURCES.md and MODEL_TIERS.md from the catalog
 .github/workflows/ci.yml          lint, type-check, tests, generated-docs check
 ```

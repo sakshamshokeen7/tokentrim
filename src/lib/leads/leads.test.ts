@@ -3,7 +3,7 @@ import { POST } from "@/app/api/leads/route";
 import { line } from "../engine/__tests__/helpers";
 import { buildReport } from "../reports/report";
 import { getReportStore } from "../reports/store";
-import { clientIp, hashIp } from "./ip";
+import { clientIp, hashIp } from "../guard/ip";
 import { createLeadSchema } from "./lead";
 import { getMailer } from "./mailer";
 import { getLeadStore, memoryLeadStore, supabaseLeadStore } from "./store";
