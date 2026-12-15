@@ -172,7 +172,13 @@ export function Calculator() {
             lines={estimate.lines}
             result={estimate.result}
             pricesChecked={PRICES_CHECKED}
-            actions={<SaveReport key={estimate.formKey} saveReport={estimate.saveReport} />}
+            actions={
+              <SaveReport
+                key={estimate.formKey}
+                saveReport={estimate.saveReport}
+                lean={estimate.result.outcome === "already_efficient"}
+              />
+            }
             meterlineAction={<CallMeterline key={estimate.formKey} saveReport={estimate.saveReport} />}
           />
         </section>

@@ -4,11 +4,32 @@ import { useRef, useState } from "react";
 import type { ReportSaver } from "@/lib/reports/saver";
 import { LeadForm, type SavedLead } from "./lead-form";
 
+const SAVE = {
+  intent: "save_report",
+  title: "Save this report",
+  intro: "Leave your email to keep these numbers. Your email and company are never shown on the report page.",
+  submitLabel: "Save report",
+} as const;
+
+const PRICE_ALERT = {
+  intent: "price_alert",
+  title: "Tell me when prices drop for my stack",
+  intro:
+    "Leave your email to join the list for this workload. Alerts haven't started yet, so for now this saves your place. Your email and company are never shown on the report page.",
+  submitLabel: "Join the list",
+} as const;
+
+interface SaveReportProps {
+  saveReport: ReportSaver;
+  /** The bill is already lean, so offer a price-drop signup instead of "save this report". */
+  lean?: boolean;
+}
+
 /**
  * Two ways to keep a report: leave an email, or just take a link. Both use the same saver,
  * so the report is stored once, whichever comes first.
  */
-export function SaveReport({ saveReport }: { saveReport: ReportSaver }) {
+export function SaveReport({ saveReport, lean = false }: SaveReportProps) {
   const [reportId, setReportId] = useState<string>();
   const [lead, setLead] = useState<SavedLead>();
   const [sharing, setSharing] = useState(false);
@@ -45,20 +66,22 @@ export function SaveReport({ saveReport }: { saveReport: ReportSaver }) {
     <div className="grid max-w-2xl gap-10 rounded-lg border border-line p-6 sm:p-8">
       {lead ? (
         <div role="status">
-          <p className="font-narrow text-2xl font-bold">Saved for {lead.email}</p>
+          <p className="font-narrow text-2xl font-bold wrap-anywhere">
+            {lean ? `${lead.email} is on the list` : `Saved for ${lead.email}`}
+          </p>
           <p className="mt-1 max-w-prose text-muted">
+            {lean && "We've saved this workload with your email for when price alerts start. "}
             {lead.emailed
-              ? "We've emailed you the link as well."
-              : "We don't send emails yet, so keep the link below. It always opens this report."}
+              ? "We've emailed you the link to this report."
+              : lean
+                ? "Until then, open the link below and press “Change these numbers” to price it again."
+                : "We don't send emails yet, so keep the link below. It always opens this report."}
           </p>
         </div>
       ) : (
         <LeadForm
           id="save"
-          intent="save_report"
-          title="Save this report"
-          intro="Leave your email to keep these numbers. Your email and company are never shown on the report page."
-          submitLabel="Save report"
+          {...(lean ? PRICE_ALERT : SAVE)}
           saveReport={saveReport}
           onSaved={saved}
         />
