@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { HIGH_SAVINGS_USD, METERLINE_DISCOUNT } from "@/lib/catalog/assumptions";
 import type { ReportResult, WorkloadLine } from "@/lib/engine";
 import { formatPercent, formatUsd } from "@/lib/format";
+import { tipsFor, type Tip } from "@/lib/workload/tips";
 import { LineBreakdown } from "./line-breakdown";
 import { Method } from "./method";
 import { SavingsChart } from "./savings-chart";
@@ -24,6 +25,7 @@ interface ReportProps {
 export function Report({ lines, result, pricesChecked, actions, meterlineAction }: ReportProps) {
   const { totals, outcome } = result;
   const hasSavings = totals.monthlySavings >= MIN_SAVING;
+  const tips = tipsFor(lines, result);
 
   return (
     <div>
@@ -47,6 +49,8 @@ export function Report({ lines, result, pricesChecked, actions, meterlineAction 
           <LineBreakdown key={line.lineId} input={lines[i]} result={line} position={i + 1} />
         ))}
       </div>
+
+      {tips.length > 0 && <Tips tips={tips} />}
 
       <Method pricesChecked={pricesChecked} />
     </div>
@@ -83,6 +87,29 @@ function Headline({ result: { totals, outcome } }: { result: ReportResult }) {
         <Figure label="You could pay" value={totals.selfServeMonthly} />
       </dl>
     </div>
+  );
+}
+
+function Tips({ tips }: { tips: Tip[] }) {
+  return (
+    <section aria-labelledby="tips" className="mt-16">
+      <h3 id="tips" className="font-narrow text-3xl font-bold">
+        Also worth checking
+      </h3>
+      <p className="mt-3 max-w-prose text-muted">
+        These can lower the bill too. How much depends on things we didn&apos;t ask about, so they aren&apos;t counted in
+        any number on this page.
+      </p>
+      <ul className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-3">
+        {tips.map((tip) => (
+          <li key={tip.title} className="border-t-2 border-line pt-3">
+            <h4 className="font-semibold">{tip.title}</h4>
+            <p className="mt-1">{tip.text}</p>
+            <p className="mt-2 text-muted wrap-anywhere">For {tip.workloads.join(", ")}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
