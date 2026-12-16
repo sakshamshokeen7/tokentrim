@@ -4,7 +4,7 @@ import type { ModelInfo, ProviderId, ProviderInfo } from "./types";
  * Every number here must trace to the URL next to it. PRICING_SOURCES.md is
  * generated from this file (`npm run docs:gen`), so edit prices here only.
  */
-export const PRICES_CHECKED = "2026-12-11";
+export const PRICES_CHECKED = "2026-12-16";
 
 export const PROVIDER_INFO: Record<ProviderId, ProviderInfo> = {
   openai: {
@@ -128,7 +128,7 @@ export const MODELS: ModelInfo[] = [
     context: { window: 1_050_000, maxInput: 922_000, sourceUrl: "https://developers.openai.com/api/docs/models/gpt-6.3-astra", checkedDate: "2026-12-12" },
     longContext: { aboveInputTokens: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 },
     sourceUrl: OPENAI,
-    checkedDate: "2026-12-12",
+    checkedDate: d,
   },
   {
     id: "gpt-6.2-astra",
@@ -139,7 +139,6 @@ export const MODELS: ModelInfo[] = [
     prices: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
     context: { window: 1_050_000, maxInput: 922_000, sourceUrl: "https://developers.openai.com/api/docs/models/gpt-6.2-astra", checkedDate: "2026-12-12" },
     longContext: { aboveInputTokens: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 },
-    derived: "cacheWrite = 1.25x input (caching guide rule for GPT-5.6+)",
     sourceUrl: OPENAI,
     checkedDate: d,
   },
@@ -150,7 +149,6 @@ export const MODELS: ModelInfo[] = [
     sizeClass: "mid",
     prices: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
     context: { window: 1_050_000, maxInput: 922_000, sourceUrl: "https://developers.openai.com/api/docs/models/gpt-6.2-sol", checkedDate: "2026-12-12" },
-    derived: "cacheWrite = 1.25x input (caching guide rule for GPT-5.6+)",
     sourceUrl: OPENAI,
     checkedDate: d,
   },
@@ -161,7 +159,6 @@ export const MODELS: ModelInfo[] = [
     sizeClass: "mid",
     prices: { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
     context: { window: 1_050_000, maxInput: 922_000, sourceUrl: "https://developers.openai.com/api/docs/models/gpt-6.1-terra", checkedDate: "2026-12-12" },
-    derived: "cacheWrite = 1.25x input (caching guide rule for GPT-5.6+)",
     sourceUrl: OPENAI,
     checkedDate: d,
   },
@@ -172,7 +169,6 @@ export const MODELS: ModelInfo[] = [
     sizeClass: "small",
     prices: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
     context: { window: 1_050_000, maxInput: 922_000, sourceUrl: "https://developers.openai.com/api/docs/models/gpt-6-luna", checkedDate: "2026-12-12" },
-    derived: "cacheWrite = 1.25x input (caching guide rule for GPT-5.6+)",
     sourceUrl: OPENAI,
     checkedDate: d,
   },
@@ -225,7 +221,7 @@ export const MODELS: ModelInfo[] = [
     prices: { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
     context: { window: 1_000_000, sourceUrl: "https://platform.claude.com/docs/en/about-claude/models/overview", checkedDate: "2026-12-12" },
     sourceUrl: ANTHROPIC,
-    checkedDate: "2026-12-12",
+    checkedDate: d,
   },
   {
     id: "claude-opus-5-5",
@@ -235,7 +231,7 @@ export const MODELS: ModelInfo[] = [
     prices: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
     context: { window: 1_000_000, sourceUrl: "https://platform.claude.com/docs/en/about-claude/models/overview", checkedDate: "2026-12-12" },
     sourceUrl: ANTHROPIC,
-    checkedDate: "2026-12-12",
+    checkedDate: d,
   },
   {
     id: "claude-sonnet-5-5",
@@ -245,7 +241,7 @@ export const MODELS: ModelInfo[] = [
     prices: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
     context: { window: 1_000_000, sourceUrl: "https://platform.claude.com/docs/en/about-claude/models/overview", checkedDate: "2026-12-12" },
     sourceUrl: ANTHROPIC,
-    checkedDate: "2026-12-12",
+    checkedDate: d,
   },
   {
     id: "claude-haiku-5-5",
@@ -256,7 +252,7 @@ export const MODELS: ModelInfo[] = [
     context: { window: 1_000_000, sourceUrl: "https://platform.claude.com/docs/en/about-claude/models/overview", checkedDate: "2026-12-12" },
     longContext: { aboveInputTokens: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 },
     sourceUrl: ANTHROPIC,
-    checkedDate: "2026-12-12",
+    checkedDate: d,
   },
 
   // --- Google -------------------------------------------------------------
@@ -279,7 +275,7 @@ export const MODELS: ModelInfo[] = [
     prices: { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 3 },
     context: { window: 1_048_576, sourceUrl: "https://aistudio.google.com/docs/models/gemini-4-neon", checkedDate: "2026-12-12" },
     sourceUrl: GOOGLE,
-    checkedDate: "2026-12-12",
+    checkedDate: d,
   },
   {
     id: "gemini-4-hydrogen",
@@ -289,7 +285,7 @@ export const MODELS: ModelInfo[] = [
     prices: { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 1.5 },
     context: { window: 1_048_576, sourceUrl: "https://aistudio.google.com/docs/models/gemini-4-hydrogen", checkedDate: "2026-12-12" },
     sourceUrl: GOOGLE,
-    checkedDate: "2026-12-12",
+    checkedDate: d,
   },
   {
     id: "gemini-3.8-flash",
