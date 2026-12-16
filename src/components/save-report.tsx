@@ -124,7 +124,7 @@ export function SaveReport({ saveReport, lean = false }: SaveReportProps) {
             {sharing ? "Saving…" : "Just get a link to share"}
           </button>
           <p role="status" className="mt-2 max-w-prose text-muted">
-            {shareError ?? "Saves only the numbers, to a page anyone with the link can open."}
+            {shareError ?? "Saves your numbers and workload names to a page anyone with the link can open."}
           </p>
         </div>
       )}

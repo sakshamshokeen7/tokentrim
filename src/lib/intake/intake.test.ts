@@ -87,7 +87,7 @@ describe("toDrafts", () => {
   it.each([
     [0, 0],
     [9_000, 100],
-  ])("keeps the repeated share between 0 and 100%%: %i of 3,500 tokens is %i%%", (value, expected) => {
+  ])("keeps the repeated share within 0–100 when %i of 3,500 tokens repeat", (value, expected) => {
     const [draft] = toDrafts({ workloads: [workload({ repeatedTokens: { value, inferred: false } })] });
     expect(draft.repeatedPercent).toBe(expected);
   });
