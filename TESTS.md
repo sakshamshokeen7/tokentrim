@@ -1,6 +1,6 @@
 # Tests
 
-159 automated tests in 11 files. They run on every push to main (`.github/workflows/ci.yml`), along with lint, type-check and a check that the generated price docs match the code.
+162 automated tests in 12 files. They run on every push to main (`.github/workflows/ci.yml`), along with lint, type-check and a check that the generated price docs match the code.
 
 ## How to run them
 
@@ -137,6 +137,12 @@ No keys, database or internet connection needed. Calls to Gemini, Supabase and R
 - Warns when they price far below it
 - Stays quiet within a factor of three, or when no bill was given
 - Names an unlabelled workload by its position
+
+### `src/lib/workload/guides.test.ts` (3 tests)
+
+- Links each suggested change to the docs of the provider it happens on
+- Points DeepSeek users to its off-peak prices, since DeepSeek has no Batch API
+- Has no link for routing, or for a model it doesn't know
 
 ## Reports, leads and limits
 

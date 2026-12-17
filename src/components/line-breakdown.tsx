@@ -1,5 +1,6 @@
 import type { LineResult, ModelOption, WorkloadLine } from "@/lib/engine";
 import { formatPrice, formatUsd, formatUsdIn } from "@/lib/format";
+import { guideFor } from "@/lib/workload/guides";
 import { LEVER_LABELS, TASK_LABELS, TIER_LABELS } from "@/lib/workload/labels";
 
 interface LineBreakdownProps {
@@ -40,12 +41,25 @@ export function LineBreakdown({ input, result, position }: LineBreakdownProps) {
 
       {applied.length > 0 && (
         <ul className="mt-5 grid gap-2">
-          {applied.map((l) => (
-            <li key={l.lever} className="flex items-baseline justify-between gap-6 border-b border-line pb-2">
-              <span>{l.note}</span>
-              <span className="font-narrow shrink-0 font-semibold">−{usd(l.saving)}</span>
-            </li>
-          ))}
+          {applied.map((l) => {
+            const guide = guideFor(l.lever, result.plan);
+            return (
+              <li key={l.lever} className="flex items-baseline justify-between gap-6 border-b border-line pb-2">
+                <span>
+                  {l.note}
+                  {guide && (
+                    <>
+                      {" "}
+                      <a href={guide.url} className="underline underline-offset-4">
+                        {guide.text}
+                      </a>
+                    </>
+                  )}
+                </span>
+                <span className="font-narrow shrink-0 font-semibold">−{usd(l.saving)}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
 
