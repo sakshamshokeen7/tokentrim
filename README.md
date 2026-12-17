@@ -4,7 +4,7 @@ TokenTrim is a free calculator for engineers and founders who pay for LLM APIs. 
 
 **Live site:** https://tokentrim-kappa.vercel.app
 
-**Demo video:** TODO
+**Demo video:** https://youtu.be/cEySnVnGi3E
 
 ## Screenshots
 
