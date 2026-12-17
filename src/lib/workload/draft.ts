@@ -33,6 +33,8 @@ export interface LineDraft {
   alreadyUsingCache: boolean;
   alreadyUsingBatch: boolean;
   alreadyRouting: boolean;
+  /** What they pay for this today, USD/month. Optional. */
+  bill: string;
   /** Values the intake guessed and the visitor hasn't changed yet. */
   estimated?: EstimatedField[];
 }
@@ -63,8 +65,9 @@ export function readSavedDraft(value: unknown): LineDraft | undefined {
       isPercent(v.batchablePercent) &&
       typeof v.alreadyUsingCache === "boolean" &&
       typeof v.alreadyUsingBatch === "boolean" &&
-      // Added on 17 Dec, so forms saved before then don't have it.
-      (v.alreadyRouting === undefined || typeof v.alreadyRouting === "boolean")
+      // Added on 17 Dec, so forms saved before then don't have them.
+      (v.alreadyRouting === undefined || typeof v.alreadyRouting === "boolean") &&
+      (v.bill === undefined || isText(v.bill, 40))
     )
   )
     return undefined;
@@ -86,6 +89,7 @@ export function readSavedDraft(value: unknown): LineDraft | undefined {
     alreadyUsingCache: v.alreadyUsingCache,
     alreadyUsingBatch: v.alreadyUsingBatch,
     alreadyRouting: v.alreadyRouting === true,
+    bill: typeof v.bill === "string" ? v.bill : "",
     ...(estimated.length > 0 && { estimated }),
   };
 }
@@ -106,7 +110,9 @@ export const MAX_LINES = 10;
 
 export const REQUIRED_FIELDS = ["modelId", "requests", "inputTokens", "outputTokens"] as const;
 export type RequiredField = (typeof REQUIRED_FIELDS)[number];
-export type DraftErrors = Partial<Record<RequiredField, string>>;
+/** Every field that can have an error, in the order they appear on screen. */
+export const CHECKED_FIELDS = [...REQUIRED_FIELDS, "bill"] as const;
+export type DraftErrors = Partial<Record<(typeof CHECKED_FIELDS)[number], string>>;
 
 export type ParsedDraft = { ok: true; line: WorkloadLine } | { ok: false; errors: DraftErrors };
 
@@ -125,6 +131,7 @@ export function blankDraft(id: string): LineDraft {
     alreadyUsingCache: false,
     alreadyUsingBatch: false,
     alreadyRouting: false,
+    bill: "",
   };
 }
 
@@ -155,6 +162,7 @@ export function draftFromLine(line: WorkloadLine): LineDraft {
     alreadyUsingCache: line.alreadyUsingCache ?? false,
     alreadyUsingBatch: line.alreadyUsingBatch ?? false,
     alreadyRouting: line.alreadyRouting ?? false,
+    bill: line.monthlyBill === undefined ? "" : formatCount(line.monthlyBill),
   };
 }
 
@@ -198,6 +206,13 @@ export function parseDraft(draft: LineDraft): ParsedDraft {
   const avgInputTokens = read("inputTokens");
   const avgOutputTokens = read("outputTokens");
 
+  // Optional. People write bills as "$1,200" or "1.2k".
+  const billText = draft.bill.trim().replace(/^\$\s*/, "");
+  const monthlyBill = billText ? parseCount(billText) : undefined;
+  if (billText && monthlyBill === undefined) errors.bill = "Enter what you pay a month in US dollars, like 500 or $1,200, or leave it empty.";
+  else if (monthlyBill && monthlyBill > WORKLOAD_LIMITS.monthlyBill)
+    errors.bill = `That's more than we can check. The limit is $${formatCount(WORKLOAD_LIMITS.monthlyBill)}.`;
+
   if (!model || Object.keys(errors).length > 0) return { ok: false, errors };
 
   return {
@@ -217,6 +232,7 @@ export function parseDraft(draft: LineDraft): ParsedDraft {
       alreadyUsingCache: draft.alreadyUsingCache,
       alreadyUsingBatch: draft.alreadyUsingBatch,
       alreadyRouting: draft.alreadyRouting,
+      ...(monthlyBill && { monthlyBill }),
     },
   };
 }

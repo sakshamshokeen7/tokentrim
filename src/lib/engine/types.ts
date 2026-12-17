@@ -8,6 +8,7 @@ export const WORKLOAD_LIMITS = {
   requestsPerMonth: 10_000_000_000,
   avgInputTokens: 2_000_000,
   avgOutputTokens: 500_000,
+  monthlyBill: 100_000_000,
 } as const;
 
 /**
@@ -33,6 +34,8 @@ export interface WorkloadLine {
   alreadyUsingBatch?: boolean;
   /** Already sends easy requests to a cheaper model, so routing isn't counted again. Default false. */
   alreadyRouting?: boolean;
+  /** What the visitor says this costs today, USD/month. Not priced: only used to warn when our numbers disagree. */
+  monthlyBill?: number;
 }
 
 export const LEVERS = ["downgrade", "routing", "caching", "batch"] as const;

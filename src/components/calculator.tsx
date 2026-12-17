@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } f
 import { PRICES_CHECKED } from "@/lib/catalog";
 import type { ReportResult, WorkloadLine } from "@/lib/engine";
 import { reportSaver, type ReportSaver } from "@/lib/reports/saver";
-import { draftsKey, MAX_LINES, parseDraft, REQUIRED_FIELDS } from "@/lib/workload/draft";
+import { CHECKED_FIELDS, draftsKey, MAX_LINES, parseDraft } from "@/lib/workload/draft";
 import { workloadStore } from "@/lib/workload/store";
 import { LineEditor } from "./line-editor";
 
@@ -72,7 +72,7 @@ export function Calculator() {
     if (firstInvalid !== -1) {
       setShowErrors(true);
       const bad = parsed[firstInvalid];
-      const field = bad.ok ? undefined : REQUIRED_FIELDS.find((f) => bad.errors[f]);
+      const field = bad.ok ? undefined : CHECKED_FIELDS.find((f) => bad.errors[f]);
       if (field) focusSoon(`${drafts[firstInvalid].id}-${field}`);
       return;
     }

@@ -37,6 +37,15 @@ describe("parseDraft", () => {
     if (!r.ok) expect(r.errors).toEqual({ outputTokens: expect.stringContaining("500,000") });
   });
 
+  it("reads an optional bill written as people write money, and says what's wrong with one it can't read", () => {
+    const bill = (text: string) => parseDraft({ ...EXAMPLE_DRAFTS[0], bill: text });
+    expect(bill("$1,200")).toMatchObject({ ok: true, line: { monthlyBill: 1_200 } });
+    expect(bill("1.5k")).toMatchObject({ ok: true, line: { monthlyBill: 1_500 } });
+    const empty = bill("  ");
+    expect(empty.ok && "monthlyBill" in empty.line).toBe(false);
+    expect(bill("55 dollars")).toEqual({ ok: false, errors: { bill: expect.stringContaining("US dollars") } });
+  });
+
   it("produces example lines the engine can price", () => {
     const lines = EXAMPLE_DRAFTS.map((d) => {
       const r = parseDraft(d);
@@ -70,6 +79,12 @@ describe("saved form state", () => {
     const [draft] = parseSaved(JSON.stringify([old]));
     expect(draft.requests).toBe("40,000");
     expect(draft.alreadyRouting).toBe(false);
+  });
+
+  it("loads a form saved before the bill field existed, with the field empty", () => {
+    const { bill, ...old } = EXAMPLE_DRAFTS[0];
+    void bill;
+    expect(parseSaved(JSON.stringify([old]))[0].bill).toBe("");
   });
 
   it("never reuses an id that is still on screen", () => {

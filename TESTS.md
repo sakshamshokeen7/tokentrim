@@ -1,6 +1,6 @@
 # Tests
 
-153 automated tests in 10 files. They run on every push to main (`.github/workflows/ci.yml`), along with lint, type-check and a check that the generated price docs match the code.
+159 automated tests in 11 files. They run on every push to main (`.github/workflows/ci.yml`), along with lint, type-check and a check that the generated price docs match the code.
 
 ## How to run them
 
@@ -106,18 +106,20 @@ No keys, database or internet connection needed. Calls to Gemini, Supabase and R
 
 ## Form
 
-### `src/lib/workload/draft.test.ts` (24 tests)
+### `src/lib/workload/draft.test.ts` (26 tests)
 
 - Reads numbers as people type them, such as `40,000`, `1,00,000`, `40k` and `1.2M` (6 tests)
 - Rejects text it can't read as a number, such as `abc`, `-5` and `40kk` (6 tests)
 - Asks for every missing field on a blank line
 - Converts percentages to shares and fills in the provider from the model
 - Names the limit when a number is out of range
+- Reads an optional monthly bill written like `$1,200` or `1.5k`, and explains one it can't read
 - The example workloads can be priced
 - Saved form state survives a reload unchanged
 - Starts with one blank line when the saved state is missing or broken (4 tests)
 - Clears a saved model that has left the catalog but keeps the rest of the line
 - Loads a form saved before the routing checkbox existed, with the box unticked
+- Loads a form saved before the bill field existed, with the field empty
 - Never reuses an id that is still on screen
 
 ### `src/lib/workload/tips.test.ts` (6 tests)
@@ -128,6 +130,13 @@ No keys, database or internet connection needed. Calls to Gemini, Supabase and R
 - Lists every workload a tip covers once, biggest bill first
 - Stays quiet on tiny bills
 - Never promises an amount
+
+### `src/lib/workload/bill-check.test.ts` (4 tests)
+
+- Warns when the numbers entered price far above the bill the visitor typed in, as with a guessed request count
+- Warns when they price far below it
+- Stays quiet within a factor of three, or when no bill was given
+- Names an unlabelled workload by its position
 
 ## Reports, leads and limits
 

@@ -22,6 +22,7 @@ export const workloadLineSchema = z.object({
   alreadyUsingCache: z.boolean().default(false),
   alreadyUsingBatch: z.boolean().default(false),
   alreadyRouting: z.boolean().default(false),
+  monthlyBill: z.number().positive().max(WORKLOAD_LIMITS.monthlyBill).optional(),
 });
 
 // Fails to compile if the schema and the WorkloadLine type drift apart.

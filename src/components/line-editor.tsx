@@ -188,7 +188,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
         </div>
       </div>
 
-      <div className="mt-6 sm:max-w-xs">
+      <div className="mt-6 grid gap-x-6 gap-y-5 sm:grid-cols-2">
         <TextField
           id={id("label")}
           label="Name (optional)"
@@ -196,6 +196,15 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
           maxLength={80}
           value={draft.label}
           onChange={(label) => onChange({ label })}
+        />
+        <TextField
+          id={id("bill")}
+          label="What you pay for this now (optional)"
+          placeholder="$500"
+          hint="US dollars a month. We use it to check the numbers above."
+          value={draft.bill}
+          error={errors.bill}
+          onChange={(bill) => onChange({ bill })}
         />
       </div>
     </fieldset>

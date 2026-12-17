@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { HIGH_SAVINGS_USD, METERLINE_DISCOUNT } from "@/lib/catalog/assumptions";
 import type { ReportResult, WorkloadLine } from "@/lib/engine";
-import { formatPercent, formatUsd } from "@/lib/format";
+import { formatCount, formatPercent, formatUsd } from "@/lib/format";
+import { billMismatches, type BillMismatch } from "@/lib/workload/bill-check";
 import { tipsFor, type Tip } from "@/lib/workload/tips";
 import { LineBreakdown } from "./line-breakdown";
 import { Method } from "./method";
@@ -26,10 +27,13 @@ export function Report({ lines, result, pricesChecked, actions, meterlineAction 
   const { totals, outcome } = result;
   const hasSavings = totals.monthlySavings >= MIN_SAVING;
   const tips = tipsFor(lines, result);
+  const mismatches = billMismatches(lines, result);
 
   return (
     <div>
       <Headline result={result} />
+
+      {mismatches.length > 0 && <BillCheck mismatches={mismatches} />}
 
       {outcome === "high_savings" && <MeterlinePanel totals={totals} action={meterlineAction} />}
 
@@ -87,6 +91,27 @@ function Headline({ result: { totals, outcome } }: { result: ReportResult }) {
         <Figure label="You could pay" value={totals.selfServeMonthly} />
       </dl>
     </div>
+  );
+}
+
+function BillCheck({ mismatches }: { mismatches: BillMismatch[] }) {
+  return (
+    <section aria-labelledby="bill-check" className="mt-8 max-w-prose rounded-lg border-2 border-ink p-5 sm:p-6">
+      <h3 id="bill-check" className="text-lg font-semibold">
+        These numbers don&apos;t match your bill
+      </h3>
+      <ul className="mt-2 grid gap-1">
+        {mismatches.map((m, i) => (
+          <li key={i}>
+            {m.name}: your numbers work out to {formatUsd(m.priced)} a month, but you said you pay ${formatCount(m.bill)}.
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2">
+        Check the requests and token counts. Every saving on this page is worked out from them, so it&apos;s off by
+        the same amount.
+      </p>
+    </section>
   );
 }
 
