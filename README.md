@@ -78,6 +78,7 @@ Copy `.env.example` to `.env.local`. All of them are optional.
 | [PROMPTS.md](PROMPTS.md) | The prompt, the output schema and what didn't work |
 | [TESTS.md](TESTS.md) | Every test and how to run it |
 | [BUILD_LOG.md](BUILD_LOG.md) | What happened each day |
+| [CUSTOMER_CONVERSATIONS.md](CUSTOMER_CONVERSATIONS.md) | Three people who pay for LLM APIs, and what each changed |
 | [GTM.md](GTM.md), [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md) | Who it's for, how to reach them, and whether it pays |
 | [METRICS.md](METRICS.md), [LANDING_COPY.md](LANDING_COPY.md) | How I'd measure it, and the launch copy |
 

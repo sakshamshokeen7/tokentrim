@@ -1,6 +1,6 @@
 # Unit economics
 
-Meterline is fictional, so every input here is my assumption unless it says otherwise. The 20% discount comes from the brief.
+Meterline is fictional, so every input here is my assumption unless stated. The 20% discount comes from the brief.
 
 ## What a customer is worth
 
@@ -12,9 +12,9 @@ Meterline is fictional, so every input here is my assumption unless it says othe
 | Gross profit (15% margin) | **$720 a month** |
 | Kept for 24 months | **$17,280** |
 
-A 12-month contract with 70% renewing would last about 3.3 years on average. I use two, because model prices keep falling and contracts will shrink with them.
+With 70% renewing yearly, a contract would last about 3.3 years. I use two, because falling model prices will shrink contracts.
 
-**The catch:** TokenTrim cuts the bill before Meterline sells to it. The homepage example goes from $900 a month to $102. So a big *saving* doesn't always mean a good *customer*. A team going from $2,000 to $300 is offered a call, but would earn Meterline only $36 a month. Sales should put bills that are still over about $2,000 a month first.
+**The catch:** TokenTrim cuts the bill before Meterline sells to it. So a big *saving* doesn't always mean a good *customer*. A team going from $2,000 to $300 is offered a call, but would earn Meterline only $36 a month. Sales should put bills that are still over about $2,000 a month first. The interviews bear this out: API bills of $55–110 a month would earn Meterline $7–13 each.
 
 ## Cost to win a customer
 
@@ -56,7 +56,7 @@ What would have to be true:
 
 1. Report volume grows 60% over the plan and **stays there**, so sharing and price-change posts must keep working after the launch.
 2. Customers still spend $6,000 a month after optimising. At $3,000, it takes 40 customers.
-3. One call in five closes, and 70% of contracts renew.
+3. One call in five closes, and 70% of contracts renew. AG would switch only "with proper functioning and no risk". If that cuts closing to one in eight, CAC rises to $7,230 and a customer returns 2.4 times its cost.
 4. Meterline really can buy at 32% off. At 28% off, the margin falls to 10% and a customer is worth $11,520.
 
-**$1M ARR is revenue, not profit.** At 15% margin, 18 customers bring in about $156,000 a year in gross profit. That pays for the tool and perhaps one salesperson. The margin matters more than the traffic, so it's the first number I'd check with Meterline.
+**$1M ARR is revenue, not profit.** At 15% margin, 18 customers bring in about $156,000 a year in gross profit. The margin matters more than the traffic, so it's the first number I'd check with Meterline.
