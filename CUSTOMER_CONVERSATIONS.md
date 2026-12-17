@@ -44,7 +44,7 @@ Everyone uses Claude at busy times, but the plans cost the same either way:
 
 **For Meterline:** the buyer is the computer centre, so a bill that's easy to approve matters more than the exact saving.
 
-## 3. AG, senior engineer, BhoomiCam
+## 3. AG, engineering team, BhoomiCam
 
 - **Company:** uses satellite data for agriculture, disaster management and similar work. Funded through TIDES, IIT Roorkee's incubator.
 - **Use:** an LLM only for specific tasks in parts of the product
