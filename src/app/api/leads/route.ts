@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const { website, ...lead } = parsed.data;
 
   // Only bots see the honeypot field. Tell them it worked and save nothing.
-  if (website) return Response.json({ ok: true, emailed: false }, { status: 201 });
+  if (website) return Response.json({ ok: true, emailed: false, emailOn: false }, { status: 201 });
 
   const ipHash = visitorHash(request.headers);
 
@@ -68,5 +68,6 @@ export async function POST(request: Request) {
     }
   }
 
-  return Response.json({ ok: true, emailed }, { status: 201 });
+  // emailOn lets the page tell "we don't send email" apart from "this one didn't go through".
+  return Response.json({ ok: true, emailed, emailOn: mailer !== null }, { status: 201 });
 }

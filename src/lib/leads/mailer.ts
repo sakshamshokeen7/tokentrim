@@ -31,9 +31,9 @@ export function resendMailer(apiKey: string, from: string): Mailer {
 }
 
 /**
- * Resend only emails any address once the sender's domain is verified, so this needs both
- * RESEND_API_KEY and EMAIL_FROM (an address on that domain). Without them, nothing is sent
- * and the link is shown on screen instead.
+ * Needs RESEND_API_KEY and EMAIL_FROM. Without a verified domain, EMAIL_FROM can be Resend's test
+ * sender (onboarding@resend.dev), which only delivers to the Resend account's own address; other
+ * sends fail and the link is shown on screen instead. Without either variable, nothing is sent.
  */
 export function getMailer(env: NodeJS.ProcessEnv = process.env): Mailer | null {
   const { RESEND_API_KEY: key, EMAIL_FROM: from } = env;

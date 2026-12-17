@@ -48,7 +48,7 @@ Copy `.env.example` to `.env.local`. All of them are optional.
 | `GEMINI_API_KEY` | The plain-English box. The free tier is enough. In production it also needs Supabase, which holds its limits. |
 | `AI_INTAKE_ENABLED` | Set to `false` to turn the plain-English box off without removing the key. |
 | `NEXT_PUBLIC_SITE_URL` | The address used in share links. On Vercel it defaults to the production domain. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Emails the report link. `EMAIL_FROM` must be on a domain verified in Resend. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Emails the report link. To email anyone, `EMAIL_FROM` must be on a domain verified in Resend. Without one, `TokenTrim <onboarding@resend.dev>` works but only reaches your own Resend address. |
 
 ### Deploy
 
@@ -66,7 +66,7 @@ Copy `.env.example` to `.env.local`. All of them are optional.
 
 ## Known gaps
 
-- **No email is sent yet.** Sending to visitors needs a domain I own, and I didn't buy one for this project. The lead is saved, the report link is shown on screen, and the page says that we don't send emails yet. The Resend code is written and tested, and the two variables above turn it on.
+- **Email only reaches my own address.** The live site sends the report link through Resend, but from Resend's test sender, because I didn't buy a domain for this project. Resend only delivers those to the account owner. For anyone else the lead is still saved, the link is shown on screen, and the page says the email didn't go through. Verifying a domain and changing `EMAIL_FROM` is all it takes to email everyone.
 - **Price-drop alerts are signup only.** The form says alerts haven't started.
 
 ## More

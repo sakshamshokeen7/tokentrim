@@ -49,7 +49,7 @@ describe("POST /api/leads", () => {
     const reportId = await savedReportId();
     const res = await post({ reportId, email: "sam@example.com", company: "Acme", spendBand: "1k_10k" });
     expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ ok: true, emailed: false });
+    expect(await res.json()).toEqual({ ok: true, emailed: false, emailOn: false });
   });
 
   it("records a call request as its own intent", async () => {
@@ -109,7 +109,8 @@ describe("POST /api/leads", () => {
 
       const res = await post({ reportId, email: "sam@example.com" });
       expect(res.status).toBe(201);
-      expect(await res.json()).toEqual({ ok: true, emailed: false });
+      // Resend is set up but refused this one, e.g. its test sender writing to anyone but the account owner.
+      expect(await res.json()).toEqual({ ok: true, emailed: false, emailOn: true });
       expect(await getLeadStore()!.countSince(hashIp(ip, "local"), new Date(0))).toBe(1);
     });
 
@@ -122,7 +123,7 @@ describe("POST /api/leads", () => {
       vi.stubGlobal("fetch", send);
 
       const res = await post({ reportId, email: "sam@example.com" });
-      expect(await res.json()).toEqual({ ok: true, emailed: true });
+      expect(await res.json()).toEqual({ ok: true, emailed: true, emailOn: true });
       const [, init] = send.mock.calls[0] as unknown as [string, RequestInit];
       const sent = JSON.parse(init.body as string);
       expect(sent.to).toEqual(["sam@example.com"]);

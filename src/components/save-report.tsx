@@ -75,7 +75,9 @@ export function SaveReport({ saveReport, lean = false }: SaveReportProps) {
               ? "We've emailed you the link to this report."
               : lean
                 ? "Until then, open the link below and press “Change these numbers” to price it again."
-                : "We don't send emails yet, so keep the link below. It always opens this report."}
+                : lead.emailOn
+                  ? "We couldn't email this one, so keep the link below. It always opens this report."
+                  : "We don't send emails yet, so keep the link below. It always opens this report."}
           </p>
         </div>
       ) : (

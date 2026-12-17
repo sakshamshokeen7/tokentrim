@@ -14,6 +14,8 @@ const emptyForm = { email: "", company: "", role: "", spendBand: "", website: ""
 export interface SavedLead {
   email: string;
   emailed: boolean;
+  /** Sending is set up, so emailed: false means this one failed. */
+  emailOn: boolean;
   reportId: string;
 }
 
@@ -70,7 +72,7 @@ export function LeadForm({
 
     const report = await saveReport();
     const reply = report.ok
-      ? await postJson<{ emailed: boolean }>("/api/leads", {
+      ? await postJson<{ emailed: boolean; emailOn: boolean }>("/api/leads", {
           reportId: report.id,
           email,
           company: form.company,
@@ -83,7 +85,7 @@ export function LeadForm({
     setSending(false);
 
     if (!reply.ok) return setFailure(reply.error);
-    if (report.ok) onSaved({ email, emailed: reply.emailed, reportId: report.id });
+    if (report.ok) onSaved({ email, emailed: reply.emailed, emailOn: reply.emailOn, reportId: report.id });
   }
 
   const optional = detailsOpen ? " (optional)" : "";
