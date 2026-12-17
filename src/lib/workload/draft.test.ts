@@ -64,6 +64,14 @@ describe("saved form state", () => {
     expect(draft.requests).toBe("40,000");
   });
 
+  it("loads a form saved before the routing checkbox existed, with the box unticked", () => {
+    const { alreadyRouting, ...old } = EXAMPLE_DRAFTS[0];
+    void alreadyRouting;
+    const [draft] = parseSaved(JSON.stringify([old]));
+    expect(draft.requests).toBe("40,000");
+    expect(draft.alreadyRouting).toBe(false);
+  });
+
   it("never reuses an id that is still on screen", () => {
     expect(nextLineId([blankDraft("line-1"), blankDraft("line-3")])).toBe("line-4");
   });

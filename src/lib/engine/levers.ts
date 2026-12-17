@@ -46,6 +46,7 @@ export function routingTarget(line: WorkloadLine, primaryId: string, catalog: Ca
 }
 
 function routingSkipReason(line: WorkloadLine, primaryId: string, catalog: Catalog): string {
+  if (line.alreadyRouting) return "You already send easy requests to a cheaper model, so it isn't counted again.";
   if (line.taskType === "classification") return "Not used for classification: the model change already moves the whole job.";
   if (resolveModel(catalog, primaryId).model.sizeClass === "small") return "Already on a small model.";
   return "No cheaper small model is rated good enough for this task.";
@@ -67,7 +68,10 @@ function cachingNote(line: WorkloadLine, plan: Plan, catalog: Catalog, saving: n
 }
 
 function batchNote(line: WorkloadLine, plan: Plan, catalog: Catalog, saving: number): string {
-  if (line.alreadyUsingBatch) return "You already batch deferrable traffic, so it is already in your current cost.";
+  if (line.alreadyUsingBatch)
+    return resolveModel(catalog, line.modelId).model.timeOfDay
+      ? "You already run deferrable traffic off-peak, so it is already in your current cost."
+      : "You already batch deferrable traffic, so it is already in your current cost.";
   if (line.batchableShare <= 0) return "No traffic can wait 24 hours.";
   const { model, provider } = resolveModel(catalog, plan.primaryModelId);
   const r = ratesFor(catalog, plan.primaryModelId, line);
@@ -95,7 +99,7 @@ export function buildLeverChain(line: WorkloadLine, chosenId: string, catalog: C
   };
   const s1: Plan = { ...s0, primaryModelId: chosenId };
 
-  let target = routingTarget(line, chosenId, catalog);
+  let target = line.alreadyRouting ? undefined : routingTarget(line, chosenId, catalog);
   let s2: Plan = target ? { ...s1, routed: { modelId: target.id, share: ROUTING_SHARE[line.taskType] } } : s1;
   // Every state must cost no more than the one before it; otherwise the lever is not applied.
   if (target && planCost(line, s2, catalog) > planCost(line, s1, catalog)) {
@@ -118,7 +122,7 @@ export function buildLeverChain(line: WorkloadLine, chosenId: string, catalog: C
         ? "No cheaper model meets your quality bar for this task."
         : `Switch from ${current.name} to ${chosen.name}.`,
     routing: target
-      ? `Send ${pct(ROUTING_SHARE[line.taskType])} of easy requests to ${target.name}.`
+      ? `Send ${pct(ROUTING_SHARE[line.taskType])} of easy requests to ${target.name}. Check a sample of its answers before moving traffic, and send anything it gets wrong back to ${chosen.name}.`
       : routingSkipReason(line, chosenId, catalog),
     caching: cachingNote(line, s2, catalog, saving(3)),
     batch: batchNote(line, s3, catalog, saving(4)),

@@ -31,6 +31,8 @@ export interface WorkloadLine {
   /** Already on, so not counted as a saving. Default false. */
   alreadyUsingCache?: boolean;
   alreadyUsingBatch?: boolean;
+  /** Already sends easy requests to a cheaper model, so routing isn't counted again. Default false. */
+  alreadyRouting?: boolean;
 }
 
 export const LEVERS = ["downgrade", "routing", "caching", "batch"] as const;

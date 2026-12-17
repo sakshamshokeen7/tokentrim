@@ -21,6 +21,7 @@ export const workloadLineSchema = z.object({
   batchableShare: z.number().min(0).max(1),
   alreadyUsingCache: z.boolean().default(false),
   alreadyUsingBatch: z.boolean().default(false),
+  alreadyRouting: z.boolean().default(false),
 });
 
 // Fails to compile if the schema and the WorkloadLine type drift apart.

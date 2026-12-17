@@ -1,6 +1,6 @@
 # Tests
 
-149 automated tests in 10 files. They run on every push to main (`.github/workflows/ci.yml`), along with lint, type-check and a check that the generated price docs match the code.
+153 automated tests in 10 files. They run on every push to main (`.github/workflows/ci.yml`), along with lint, type-check and a check that the generated price docs match the code.
 
 ## How to run them
 
@@ -18,13 +18,13 @@ No keys, database or internet connection needed. Calls to Gemini, Supabase and R
 
 | Requirement | Tests |
 |---|---|
-| At least 5 on the cost engine | 24, in the three `src/lib/engine/__tests__/` files |
+| At least 5 on the cost engine | 27, in the three `src/lib/engine/__tests__/` files |
 | One that proves levers aren't double-counted | `levers.test.ts`: "per-lever savings add up exactly to baseline − optimised, on random multi-line workloads" and "prices caching on the replacement model, not the model being replaced" |
 | At least 2 on validating LLM output | `intake.test.ts`: the "points to the form after…" tests (not JSON, a model we don't list, cut short, empty) and the `toDrafts` tests |
 
 ## Cost engine
 
-### `src/lib/engine/__tests__/levers.test.ts` (10 tests)
+### `src/lib/engine/__tests__/levers.test.ts` (13 tests)
 
 - Per-lever savings add up exactly to today's cost minus the optimised cost, on random multi-line workloads
 - Caching is priced on the replacement model, not the one being replaced
@@ -32,9 +32,12 @@ No keys, database or internet connection needed. Calls to Gemini, Supabase and R
 - Caching shows $0, never a negative saving, when volume is too low for it to pay off
 - Caching is skipped if the visitor already caches, and today's cost already includes it
 - Batch is skipped if the visitor already batches
+- A DeepSeek user who already defers traffic is told it runs off-peak, since DeepSeek has no Batch API
 - Batch takes 50% off the share that can wait, on a provider with a Batch API
 - Batch explains a $0 saving when the provider won't combine batch and cache discounts
 - "Must stay frontier" keeps a frontier model but still routes easy requests to a small one
+- Routing tells the visitor to check a sample of the small model's answers first
+- Routing isn't counted again if the visitor already sends easy requests to a cheaper model
 - Classification jobs aren't routed, because the downgrade already moves the whole job
 
 ### `src/lib/engine/__tests__/recommend.test.ts` (11 tests)
@@ -103,7 +106,7 @@ No keys, database or internet connection needed. Calls to Gemini, Supabase and R
 
 ## Form
 
-### `src/lib/workload/draft.test.ts` (23 tests)
+### `src/lib/workload/draft.test.ts` (24 tests)
 
 - Reads numbers as people type them, such as `40,000`, `1,00,000`, `40k` and `1.2M` (6 tests)
 - Rejects text it can't read as a number, such as `abc`, `-5` and `40kk` (6 tests)
@@ -114,6 +117,7 @@ No keys, database or internet connection needed. Calls to Gemini, Supabase and R
 - Saved form state survives a reload unchanged
 - Starts with one blank line when the saved state is missing or broken (4 tests)
 - Clears a saved model that has left the catalog but keeps the rest of the line
+- Loads a form saved before the routing checkbox existed, with the box unticked
 - Never reuses an id that is still on screen
 
 ### `src/lib/workload/tips.test.ts` (6 tests)

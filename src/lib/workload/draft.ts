@@ -32,6 +32,7 @@ export interface LineDraft {
   batchablePercent: number;
   alreadyUsingCache: boolean;
   alreadyUsingBatch: boolean;
+  alreadyRouting: boolean;
   /** Values the intake guessed and the visitor hasn't changed yet. */
   estimated?: EstimatedField[];
 }
@@ -61,7 +62,9 @@ export function readSavedDraft(value: unknown): LineDraft | undefined {
       isPercent(v.repeatedPercent) &&
       isPercent(v.batchablePercent) &&
       typeof v.alreadyUsingCache === "boolean" &&
-      typeof v.alreadyUsingBatch === "boolean"
+      typeof v.alreadyUsingBatch === "boolean" &&
+      // Added on 17 Dec, so forms saved before then don't have it.
+      (v.alreadyRouting === undefined || typeof v.alreadyRouting === "boolean")
     )
   )
     return undefined;
@@ -82,6 +85,7 @@ export function readSavedDraft(value: unknown): LineDraft | undefined {
     batchablePercent: v.batchablePercent,
     alreadyUsingCache: v.alreadyUsingCache,
     alreadyUsingBatch: v.alreadyUsingBatch,
+    alreadyRouting: v.alreadyRouting === true,
     ...(estimated.length > 0 && { estimated }),
   };
 }
@@ -120,6 +124,7 @@ export function blankDraft(id: string): LineDraft {
     batchablePercent: 0,
     alreadyUsingCache: false,
     alreadyUsingBatch: false,
+    alreadyRouting: false,
   };
 }
 
@@ -149,6 +154,7 @@ export function draftFromLine(line: WorkloadLine): LineDraft {
     batchablePercent: Math.round(line.batchableShare * 100),
     alreadyUsingCache: line.alreadyUsingCache ?? false,
     alreadyUsingBatch: line.alreadyUsingBatch ?? false,
+    alreadyRouting: line.alreadyRouting ?? false,
   };
 }
 
@@ -210,6 +216,7 @@ export function parseDraft(draft: LineDraft): ParsedDraft {
       batchableShare: draft.batchablePercent / 100,
       alreadyUsingCache: draft.alreadyUsingCache,
       alreadyUsingBatch: draft.alreadyUsingBatch,
+      alreadyRouting: draft.alreadyRouting,
     },
   };
 }

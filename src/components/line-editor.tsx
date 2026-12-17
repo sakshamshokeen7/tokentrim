@@ -1,4 +1,4 @@
-import { MODELS, PROVIDER_INFO, PROVIDERS, TASK_TYPES, type TaskType } from "@/lib/catalog";
+import { getModel, MODELS, PROVIDER_INFO, PROVIDERS, TASK_TYPES, type TaskType } from "@/lib/catalog";
 import { QUALITY_NEEDS } from "@/lib/engine";
 import { formatCount } from "@/lib/format";
 import { parseCount, type DraftErrors, type EstimatedField, type LineDraft } from "@/lib/workload/draft";
@@ -146,6 +146,12 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
           ))}
         </div>
       </fieldset>
+      <Checkbox
+        id={id("alreadyRouting")}
+        label="We already send easy requests to a cheaper model"
+        checked={draft.alreadyRouting}
+        onChange={(alreadyRouting) => onChange({ alreadyRouting })}
+      />
 
       <div className="mt-6 grid gap-x-10 gap-y-6 sm:grid-cols-2">
         <div>
@@ -175,7 +181,7 @@ export function LineEditor({ draft, position, errors, onChange, onRemove }: Line
           />
           <Checkbox
             id={id("alreadyUsingBatch")}
-            label="We already use a batch API"
+            label={getModel(draft.modelId)?.timeOfDay ? "We already run this off-peak" : "We already use a batch API"}
             checked={draft.alreadyUsingBatch}
             onChange={(alreadyUsingBatch) => onChange({ alreadyUsingBatch })}
           />

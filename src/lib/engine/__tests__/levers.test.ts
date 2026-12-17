@@ -25,6 +25,7 @@ describe("levers never double-count", () => {
           batchableShare: rand(),
           alreadyUsingCache: rand() < 0.2,
           alreadyUsingBatch: rand() < 0.2,
+          alreadyRouting: rand() < 0.2,
         };
       });
 
@@ -103,6 +104,13 @@ describe("batch lever", () => {
     expect(leverSaving(r.levers, "batch")).toBe(0);
   });
 
+  it("calls it off-peak, not batch, for a DeepSeek user who already defers traffic", () => {
+    const r = analyzeLine(
+      line({ provider: "deepseek", modelId: "deepseek-v4-pro", batchableShare: 0.5, alreadyUsingBatch: true }),
+    );
+    expect(r.levers.find((l) => l.lever === "batch")!.note).toMatch(/off-peak/);
+  });
+
   it("gives 50% off the deferrable share on a provider with a Batch API", () => {
     // Classification on a small model: no downgrade, no routing, no caching.
     const l = line({
@@ -147,6 +155,23 @@ describe("downgrade + routing", () => {
     expect(r.plan.routed).toBeDefined();
     expect(getModel(r.plan.routed!.modelId)!.sizeClass).toBe("small");
     expect(r.plan.routed!.share).toBe(0.3);
+  });
+
+  it("tells the user to check the small model's answers before routing", () => {
+    const r = analyzeLine(line({ qualityNeed: "must_stay_frontier", taskType: "chat" }));
+    expect(r.levers.find((l) => l.lever === "routing")!.note).toMatch(/check a sample/i);
+  });
+
+  it("is not counted again when the user already routes easy requests", () => {
+    const base = line({ qualityNeed: "must_stay_frontier", taskType: "chat" });
+    const without = analyzeLine(base);
+    const r = analyzeLine({ ...base, alreadyRouting: true });
+    const routing = r.levers.find((l) => l.lever === "routing")!;
+    expect(routing.applied).toBe(false);
+    expect(routing.note).toMatch(/already/i);
+    expect(r.plan.routed).toBeUndefined();
+    expect(r.baselineMonthly).toBe(without.baselineMonthly);
+    expect(r.selfServeMonthly).toBeGreaterThan(without.selfServeMonthly);
   });
 
   it("does not route classification jobs (the downgrade already covers them)", () => {
